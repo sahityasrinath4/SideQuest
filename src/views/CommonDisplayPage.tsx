@@ -5,7 +5,7 @@ import { ConfettiBurst, CountdownTimer, ProgressBar, QrCodeDisplay } from '../co
 import { getQuestModule } from '../engine/registry';
 import { computeLeaderboard } from '../engine/scoring';
 import type { RoomState } from '../engine/types';
-import { loadRoom, persistAndBroadcastRoom, subscribeToRoom } from '../services/gameStore';
+import { fetchRoomFromSupabase, loadRoom, persistAndBroadcastRoom, subscribeToRoom } from '../services/gameStore';
 
 interface CommonDisplayPageProps {
   roomCode: string;
@@ -15,8 +15,17 @@ export const CommonDisplayPage: React.FC<CommonDisplayPageProps> = ({ roomCode }
   const [room, setRoom] = useState<RoomState | null>(() => loadRoom(roomCode));
 
   useEffect(() => {
-    setRoom(loadRoom(roomCode));
-    return subscribeToRoom(roomCode, (next) => setRoom(next));
+    let active = true;
+    const local = loadRoom(roomCode);
+    setRoom(local);
+    fetchRoomFromSupabase(roomCode).then((remote) => {
+      if (active && remote) setRoom(remote);
+    });
+    const unsub = subscribeToRoom(roomCode, (next) => setRoom(next));
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [roomCode]);
 
   if (!room) {
@@ -24,7 +33,7 @@ export const CommonDisplayPage: React.FC<CommonDisplayPageProps> = ({ roomCode }
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-10 text-center space-y-5">
         <SidequestLogo size="lg" />
         <h1 className="text-4xl font-display font-extrabold">Waiting for room {roomCode}…</h1>
-        <p className="text-lg text-[#282339]/70">Make sure the Host Console has created this room in this browser (or connect Supabase).</p>
+        <p className="text-lg text-[#282339]/70">Make sure the host has created this live room and check the room code.</p>
       </div>
     );
   }

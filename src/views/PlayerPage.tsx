@@ -6,14 +6,15 @@ import { getQuestModule } from '../engine/registry';
 import { computeLeaderboard } from '../engine/scoring';
 import type { Player, RoomState } from '../engine/types';
 import {
+  computeDataDiff,
+  fetchRoomDetailedFromSupabase,
   joinPlayer,
   loadPlayerSession,
   loadRoom,
   persistAndBroadcastRoom,
   savePlayerSession,
-  setActiveQuestPhase,
+  sendPlayerAction,
   subscribeToRoom,
-  updateActiveQuestState,
 } from '../services/gameStore';
 
 interface PlayerPageProps {
@@ -32,6 +33,7 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
     const s = loadPlayerSession(initialRoomCode || undefined);
     return s?.playerId ?? null;
   });
+  const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
@@ -46,17 +48,49 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
     };
   }, []);
 
+  const pendingJoinRef = React.useRef<Player | null>(null);
+
+  const mergeRemoteRoom = (remote: RoomState): RoomState => {
+    const pending = pendingJoinRef.current;
+    if (!pending) return remote;
+    if (remote.players.some((p) => p.id === pending.id)) {
+      pendingJoinRef.current = null;
+      return remote;
+    }
+    return { ...remote, players: [...remote.players, pending] };
+  };
+
   useEffect(() => {
     if (!activeCode) return;
-    setRoom(loadRoom(activeCode));
-    return subscribeToRoom(activeCode, (next) => setRoom(next));
+    let active = true;
+    const local = loadRoom(activeCode);
+    if (local) setRoom(mergeRemoteRoom(local));
+    fetchRoomDetailedFromSupabase(activeCode).then((res) => {
+      if (!active) return;
+      if (res.room) {
+        setRoom(mergeRemoteRoom(res.room));
+      } else if (!local && res.error) {
+        setError(
+          res.projectHost
+            ? `Supabase (${res.projectHost}): ${res.error}`
+            : res.error
+        );
+      }
+    });
+    const unsub = subscribeToRoom(activeCode, (next) => {
+      setRoom(mergeRemoteRoom(next));
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [activeCode]);
 
   const currentPlayer: Player | null = room && playerId
     ? room.players.find((p) => p.id === playerId) ?? null
     : null;
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const code = codeInput.trim().toUpperCase();
@@ -65,20 +99,40 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
       setError('Enter both a room code and your display name.');
       return;
     }
-    const found = loadRoom(code);
-    if (!found) {
-      setError(`Room "${code}" was not found. Ask your host to check the room code.`);
-      return;
-    }
+    setJoining(true);
     try {
-      const { room: nextRoom, player } = joinPlayer(found, name, playerId ?? undefined);
+      const res = await fetchRoomDetailedFromSupabase(code);
+      const found = res.room ?? loadRoom(code);
+      if (!found) {
+        if (!res.configured) {
+          setError(res.error ?? 'Supabase is not configured in this build.');
+        } else if (res.error) {
+          setError(
+            res.projectHost
+              ? `Could not read room "${code}" from Supabase (${res.projectHost}): ${res.error}`
+              : `Could not read room "${code}": ${res.error}`
+          );
+        } else {
+          setError(
+            `Room "${code}" was not found in Supabase${res.projectHost ? ` (${res.projectHost})` : ''}. Ask your host to confirm the room was created and check the code.`
+          );
+        }
+        return;
+      }
+      const { room: nextRoom, player } = joinPlayer(found, name, playerId ?? undefined, {
+        skipRemoteSync: true,
+      });
+      pendingJoinRef.current = player;
       setActiveCode(code);
       setRoom(nextRoom);
       setPlayerId(player.id);
       savePlayerSession({ playerId: player.id, roomCode: code, name: player.name, mode: found.mode });
+      void sendPlayerAction(code, { type: 'PLAYER_JOIN', player });
       navigate(`#/play/${code}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to join room.');
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -132,8 +186,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
               />
             </div>
 
-            <button type="submit" className="sq-btn w-full bg-[#7655B5] text-white py-3.5 text-base">
-              Enter SIDEQUEST
+            <button
+              type="submit"
+              disabled={joining}
+              className="sq-btn w-full bg-[#7655B5] text-white py-3.5 text-base"
+            >
+              {joining ? 'Joining…' : 'Enter SIDEQUEST'}
               <ArrowRight className="w-5 h-5" />
             </button>
           </form>
@@ -223,20 +281,97 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
             currentPlayer={currentPlayer}
             updateQuestData={(updater) => {
               setRoom((prev) => {
-                if (!prev || !prev.activeQuestState) return prev;
+                if (!prev || !prev.activeQuestState || !prev.activeQuestInstanceId) return prev;
                 const nextData = updater(prev.activeQuestState.data);
-                return persistAndBroadcastRoom({
-                  ...prev,
-                  activeQuestState: { ...prev.activeQuestState, data: nextData },
-                });
+                const diff = computeDataDiff(prev.activeQuestState.data, nextData);
+                if (Object.keys(diff).length > 0) {
+                  void sendPlayerAction(prev.code, {
+                    type: 'QUEST_DATA_DIFF',
+                    instanceId: prev.activeQuestInstanceId,
+                    diff,
+                  });
+                }
+                return persistAndBroadcastRoom(
+                  {
+                    ...prev,
+                    activeQuestState: { ...prev.activeQuestState, data: nextData },
+                  },
+                  { skipRemoteSync: true }
+                );
               });
             }}
-            setQuestPhase={(phase, sec) =>
-              setRoom((prev) => (prev ? setActiveQuestPhase(prev, phase, sec) : prev))
-            }
-            updateQuestState={(options) =>
-              setRoom((prev) => (prev ? updateActiveQuestState(prev, options) : prev))
-            }
+            setQuestPhase={(phase, sec) => {
+              setRoom((prev) => {
+                if (!prev || !prev.activeQuestState || !prev.activeQuestInstanceId) return prev;
+                const dur = typeof sec === 'number' && sec > 0 ? sec : undefined;
+                void sendPlayerAction(prev.code, {
+                  type: 'QUEST_DATA_DIFF',
+                  instanceId: prev.activeQuestInstanceId,
+                  diff: {},
+                  phase,
+                  phaseDurationSec: dur,
+                });
+                const nextTimer = dur
+                  ? {
+                      ...prev.activeQuestState.timer,
+                      durationSec: dur,
+                      endsAt: Date.now() + dur * 1000,
+                      paused: false,
+                      pausedRemainingMs: null,
+                    }
+                  : prev.activeQuestState.timer;
+                return persistAndBroadcastRoom(
+                  {
+                    ...prev,
+                    activeQuestState: { ...prev.activeQuestState, phase, timer: nextTimer },
+                  },
+                  { skipRemoteSync: true }
+                );
+              });
+            }}
+            updateQuestState={(options) => {
+              setRoom((prev) => {
+                if (!prev || !prev.activeQuestState || !prev.activeQuestInstanceId) return prev;
+                const prevData = prev.activeQuestState.data;
+                const nextData = options.dataUpdater ? options.dataUpdater(prevData) : prevData;
+                const diff = computeDataDiff(prevData, nextData);
+                const nextPhase = options.phase ?? prev.activeQuestState.phase;
+                const dur =
+                  typeof options.timerDurationSec === 'number' && options.timerDurationSec > 0
+                    ? options.timerDurationSec
+                    : undefined;
+                if (Object.keys(diff).length > 0 || options.phase) {
+                  void sendPlayerAction(prev.code, {
+                    type: 'QUEST_DATA_DIFF',
+                    instanceId: prev.activeQuestInstanceId,
+                    diff,
+                    phase: options.phase,
+                    phaseDurationSec: dur,
+                  });
+                }
+                const nextTimer = dur
+                  ? {
+                      ...prev.activeQuestState.timer,
+                      durationSec: dur,
+                      endsAt: Date.now() + dur * 1000,
+                      paused: false,
+                      pausedRemainingMs: null,
+                    }
+                  : prev.activeQuestState.timer;
+                return persistAndBroadcastRoom(
+                  {
+                    ...prev,
+                    activeQuestState: {
+                      ...prev.activeQuestState,
+                      phase: nextPhase,
+                      timer: nextTimer,
+                      data: nextData,
+                    },
+                  },
+                  { skipRemoteSync: true }
+                );
+              });
+            }}
             pauseOrResumeTimer={() => {}}
             completeQuest={() => {}}
           />

@@ -233,21 +233,53 @@ create policy "xp_read_public" on public.xp_transactions for select using (true)
 drop policy if exists "xp_admin_write" on public.xp_transactions;
 create policy "xp_admin_write" on public.xp_transactions for all using (public.is_app_admin()) with check (public.is_app_admin());
 
+grant select on public.rooms to anon, authenticated;
+grant insert, update, delete on public.rooms to authenticated;
+
 create or replace function public.sq_sync_room_snapshot(p_room_code text, p_snapshot jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_app_admin() then
     raise exception 'Only authorised administrators can sync room state.';
   end if;
-  update public.rooms
-    set public_snapshot = p_snapshot,
-        stage = coalesce(p_snapshot->>'stage', stage),
-        locked = coalesce((p_snapshot->>'locked')::boolean, locked),
-        reveal_upcoming_quests = coalesce((p_snapshot->>'revealUpcomingQuests')::boolean, reveal_upcoming_quests),
-        updated_at = now()
-  where code = upper(p_room_code);
+  insert into public.rooms (
+    code,
+    title,
+    host_user_id,
+    stage,
+    locked,
+    reveal_upcoming_quests,
+    scoring_settings,
+    public_snapshot,
+    updated_at
+  )
+  values (
+    upper(trim(p_room_code)),
+    coalesce(nullif(trim(p_snapshot->>'title'), ''), 'SIDEQUEST Live Event'),
+    auth.uid(),
+    case
+      when p_snapshot->>'stage' in ('lobby', 'quest_intro', 'quest_active', 'quest_results', 'leaderboard', 'finale')
+      then p_snapshot->>'stage'
+      else 'lobby'
+    end,
+    coalesce((p_snapshot->>'locked')::boolean, false),
+    coalesce((p_snapshot->>'revealUpcomingQuests')::boolean, false),
+    coalesce(p_snapshot->'scoringSettings', '{"maxRankXp": 100, "minRankXp": 20}'::jsonb),
+    p_snapshot,
+    now()
+  )
+  on conflict (code) do update set
+    title = coalesce(nullif(trim(excluded.title), ''), public.rooms.title),
+    stage = excluded.stage,
+    locked = excluded.locked,
+    reveal_upcoming_quests = excluded.reveal_upcoming_quests,
+    scoring_settings = excluded.scoring_settings,
+    public_snapshot = excluded.public_snapshot,
+    updated_at = now();
 end;
 $$;
+
+grant execute on function public.sq_sync_room_snapshot(text, jsonb) to authenticated;
 
 create or replace function public.sq_join_room(p_room_code text, p_display_name text)
 returns jsonb language plpgsql security definer set search_path = public as $$

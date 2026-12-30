@@ -52,8 +52,10 @@ import {
   addManualXpAdjustment,
   addQuestToLineup,
   addTeam,
+  applyDataDiff,
   completeActiveQuest,
   deleteEventTemplate,
+  fetchRoomFromSupabase,
   getNextScheduledQuest,
   launchActiveQuest,
   loadEventTemplates,
@@ -70,6 +72,7 @@ import {
   setActiveQuestPhase,
   setRoomStage,
   skipQuestInLineup,
+  subscribeToPlayerActions,
   subscribeToRoom,
   toggleQuestPause,
   updateActiveQuestState,
@@ -159,9 +162,110 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
   }, [roomCode]);
 
   useEffect(() => {
-    setRoom(loadRoom(roomCode));
-    return subscribeToRoom(roomCode, (next) => setRoom(next));
-  }, [roomCode]);
+    if (hostAuthStatus === 'checking') return;
+    let active = true;
+    const local = loadRoom(roomCode);
+    setRoom(local);
+    fetchRoomFromSupabase(roomCode).then((remote) => {
+      if (!active) return;
+      if (remote) {
+        setRoom(remote);
+      } else if (local && hostAuthStatus === 'allowed') {
+        // Ensure any local room opened by the verified host is immediately persisted in Supabase
+        persistAndBroadcastRoom(local);
+      }
+    });
+    const unsubRoom = subscribeToRoom(roomCode, (next) => setRoom(next));
+    const unsubActions = subscribeToPlayerActions(roomCode, (action) => {
+      setRoom((prev) => {
+        if (!prev) return prev;
+        if (action.type === 'PLAYER_JOIN') {
+          const incoming = action.player;
+          if (!incoming?.id || !incoming?.name) return prev;
+          const existing = prev.players.find((p) => p.id === incoming.id);
+          if (existing) {
+            return persistAndBroadcastRoom({
+              ...prev,
+              players: prev.players.map((p) =>
+                p.id === incoming.id
+                  ? { ...p, name: incoming.name.slice(0, 28), connected: true, lastSeenAt: Date.now() }
+                  : p
+              ),
+            });
+          }
+          if (prev.locked) return prev;
+          // Assign new player to the smallest team
+          const counts = new Map<string, number>();
+          prev.teams.forEach((t) => counts.set(t.id, 0));
+          prev.players.forEach((p) => {
+            if (p.teamId && counts.has(p.teamId)) counts.set(p.teamId, (counts.get(p.teamId) ?? 0) + 1);
+          });
+          const targetTeam = prev.teams.reduce<typeof prev.teams[number] | null>((best, t) => {
+            if (!best) return t;
+            return (counts.get(t.id) ?? 0) < (counts.get(best.id) ?? 0) ? t : best;
+          }, null);
+          const cleanPlayer = {
+            id: incoming.id,
+            name: incoming.name.slice(0, 28),
+            teamId: targetTeam?.id ?? null,
+            connected: true,
+            ready: true,
+            joinedAt: Date.now(),
+            lastSeenAt: Date.now(),
+          };
+          return persistAndBroadcastRoom({
+            ...prev,
+            players: [...prev.players, cleanPlayer],
+          });
+        }
+        if (action.type === 'QUEST_DATA_DIFF') {
+          if (
+            prev.stage !== 'quest_active' ||
+            !prev.activeQuestState ||
+            prev.activeQuestInstanceId !== action.instanceId
+          ) {
+            return prev;
+          }
+          const mergedData = applyDataDiff(prev.activeQuestState.data, action.diff);
+          const nextPhase = action.phase ?? prev.activeQuestState.phase;
+          const nextTimer =
+            typeof action.phaseDurationSec === 'number' && action.phaseDurationSec > 0
+              ? {
+                  ...prev.activeQuestState.timer,
+                  durationSec: action.phaseDurationSec,
+                  endsAt: Date.now() + action.phaseDurationSec * 1000,
+                  paused: false,
+                  pausedRemainingMs: null,
+                }
+              : prev.activeQuestState.timer;
+          return persistAndBroadcastRoom({
+            ...prev,
+            activeQuestState: {
+              ...prev.activeQuestState,
+              phase: nextPhase,
+              timer: nextTimer,
+              data: mergedData,
+            },
+          });
+        }
+        return prev;
+      });
+    });
+    const onSyncErr = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ code?: string; message?: string }>).detail;
+      if (detail?.code === roomCode.toUpperCase() && detail.message) {
+        setNotice(`Supabase sync error: ${detail.message}`);
+        window.setTimeout(() => setNotice(null), 5000);
+      }
+    };
+    window.addEventListener('sq-sync-error', onSyncErr);
+    return () => {
+      active = false;
+      unsubRoom();
+      unsubActions();
+      window.removeEventListener('sq-sync-error', onSyncErr);
+    };
+  }, [roomCode, hostAuthStatus]);
 
   const showToast = (msg: string) => {
     setNotice(msg);

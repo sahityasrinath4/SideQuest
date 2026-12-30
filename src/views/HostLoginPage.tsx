@@ -8,9 +8,11 @@ import {
   verifyHostAdmin,
 } from '../services/supabaseClient';
 import {
-  createRoom,
+  createLiveRoom,
   getLastRoomCode,
+  listHostRoomsFromSupabase,
   loadRoom,
+  type HostRoomSummary,
 } from '../services/gameStore';
 
 interface HostLoginPageProps {
@@ -26,8 +28,10 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [checkingSession, setCheckingSession] = useState(isSupabaseConfigured);
   const [verifiedHost, setVerifiedHost] = useState<VerifiedHost | null>(null);
+  const [recentRooms, setRecentRooms] = useState<HostRoomSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -91,15 +95,36 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
     }
   };
 
-  const handleCreateLiveRoom = () => {
-    if (!verifiedHost) return;
-    const room = createRoom({
-      title: 'SIDEQUEST Live Event',
-      mode: 'live',
-      teamCount: 5,
-      hostUserId: verifiedHost.id,
+  useEffect(() => {
+    if (!verifiedHost) {
+      setRecentRooms([]);
+      return;
+    }
+    let active = true;
+    listHostRoomsFromSupabase(verifiedHost.id).then((rows) => {
+      if (active) setRecentRooms(rows);
     });
-    navigate(`#/host/${room.code}`);
+    return () => {
+      active = false;
+    };
+  }, [verifiedHost]);
+
+  const handleCreateLiveRoom = async () => {
+    if (!verifiedHost) return;
+    setError(null);
+    setCreatingRoom(true);
+    try {
+      const room = await createLiveRoom({
+        title: 'SIDEQUEST Live Event',
+        teamCount: 5,
+        hostUserId: verifiedHost.id,
+      });
+      navigate(`#/host/${room.code}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create room in Supabase.');
+    } finally {
+      setCreatingRoom(false);
+    }
   };
 
   const lastRoomCode = (() => {
@@ -150,15 +175,41 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                   </p>
                 </div>
 
+                {error && (
+                  <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#F8DCD6] text-xs font-bold break-words">
+                    {error}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleCreateLiveRoom}
+                  disabled={creatingRoom}
                   className="sq-btn w-full bg-[#7655B5] text-white py-3 text-base"
                 >
-                  Create Live Room
+                  {creatingRoom ? 'Creating Room in Supabase…' : 'Create Live Room'}
                 </button>
 
-                {lastRoomCode && (
+                {recentRooms.length > 0 ? (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#282339]/60">
+                      Your Supabase Rooms
+                    </p>
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                      {recentRooms.map((r) => (
+                        <button
+                          key={r.code}
+                          type="button"
+                          onClick={() => navigate(`#/host/${r.code}`)}
+                          className="sq-btn w-full justify-between bg-[#DCEAF9] px-3.5 py-2 text-xs"
+                        >
+                          <span className="truncate font-bold">{r.title}</span>
+                          <span className="font-mono font-extrabold tracking-wider shrink-0">{r.code}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : lastRoomCode ? (
                   <button
                     type="button"
                     onClick={handleResumeLastRoom}
@@ -166,7 +217,7 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                   >
                     Resume Room {lastRoomCode}
                   </button>
-                )}
+                ) : null}
 
                 <button
                   type="button"

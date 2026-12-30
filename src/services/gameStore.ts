@@ -14,7 +14,7 @@ import type {
   Team,
   XpTransaction,
 } from '../engine/types';
-import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+import { getSupabaseClient, isSupabaseConfigured, supabaseProjectHost } from './supabaseClient';
 
 const STORAGE_ROOM_PREFIX = 'sidequest_room_';
 const STORAGE_LAST_CODE = 'sidequest_last_room_code';
@@ -169,7 +169,10 @@ export function loadRoom(code: string): RoomState | null {
   }
 }
 
-export function persistAndBroadcastRoom(state: RoomState): RoomState {
+export function persistAndBroadcastRoom(
+  state: RoomState,
+  options?: { skipRemoteSync?: boolean }
+): RoomState {
   const stamped: RoomState = { ...state, updatedAt: Date.now() };
   const key = stamped.code.toUpperCase();
   try {
@@ -182,18 +185,350 @@ export function persistAndBroadcastRoom(state: RoomState): RoomState {
   if (listeners) listeners.forEach((fn) => fn(stamped));
   getChannel(key)?.postMessage({ type: 'ROOM_UPDATE', state: stamped });
 
-  // Best-effort sync to Supabase rooms table when configured
-  if (isSupabaseConfigured) {
+  // Sync authoritative state to Supabase rooms table when running as host
+  if (!options?.skipRemoteSync && isSupabaseConfigured) {
     const client = getSupabaseClient();
     if (client) {
       client
         .rpc('sq_sync_room_snapshot', { p_room_code: key, p_snapshot: stamped })
         .then(({ error }) => {
-          if (error) console.warn('Supabase sync snapshot warning:', error.message);
+          if (error) {
+            console.warn('Supabase sync snapshot warning:', error.message);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('sq-sync-error', { detail: { code: key, message: error.message } })
+              );
+            }
+          }
         });
     }
   }
   return stamped;
+}
+
+export interface FetchRoomResult {
+  room: RoomState | null;
+  error: string | null;
+  configured: boolean;
+  projectHost: string | null;
+}
+
+export async function fetchRoomDetailedFromSupabase(code: string): Promise<FetchRoomResult> {
+  if (!isSupabaseConfigured) {
+    return {
+      room: null,
+      error: 'Supabase is not configured in this build (missing VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY).',
+      configured: false,
+      projectHost: null,
+    };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      room: null,
+      error: 'Unable to initialize Supabase client.',
+      configured: false,
+      projectHost: supabaseProjectHost,
+    };
+  }
+  const key = code.trim().toUpperCase();
+  if (!key) {
+    return { room: null, error: 'Enter a room code.', configured: true, projectHost: supabaseProjectHost };
+  }
+  const { data, error } = await client
+    .from('rooms')
+    .select('code, public_snapshot')
+    .eq('code', key)
+    .maybeSingle();
+  if (error) {
+    console.warn('Supabase fetch room warning:', error.message);
+    return {
+      room: null,
+      error: error.message,
+      configured: true,
+      projectHost: supabaseProjectHost,
+    };
+  }
+  if (!data) {
+    return {
+      room: null,
+      error: null,
+      configured: true,
+      projectHost: supabaseProjectHost,
+    };
+  }
+  const snap = data.public_snapshot as RoomState | null | undefined;
+  if (!snap) {
+    return {
+      room: null,
+      error: `Room "${key}" exists in Supabase but has an empty public_snapshot.`,
+      configured: true,
+      projectHost: supabaseProjectHost,
+    };
+  }
+  if ((snap.mode as string) !== 'live') {
+    return {
+      room: null,
+      error: `Room "${key}" is not a live room.`,
+      configured: true,
+      projectHost: supabaseProjectHost,
+    };
+  }
+  try {
+    localStorage.setItem(`${STORAGE_ROOM_PREFIX}${key}`, JSON.stringify(snap));
+  } catch {
+    // ignore storage quota errors
+  }
+  const listeners = localListeners.get(key);
+  if (listeners) listeners.forEach((fn) => fn(snap));
+  return { room: snap, error: null, configured: true, projectHost: supabaseProjectHost };
+}
+
+export async function fetchRoomFromSupabase(code: string): Promise<RoomState | null> {
+  const res = await fetchRoomDetailedFromSupabase(code);
+  return res.room;
+}
+
+export interface HostRoomSummary {
+  code: string;
+  title: string;
+  stage: string;
+  updatedAt: string;
+}
+
+export async function listHostRoomsFromSupabase(hostUserId: string): Promise<HostRoomSummary[]> {
+  if (!isSupabaseConfigured || !hostUserId) return [];
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('rooms')
+    .select('code, title, stage, updated_at')
+    .eq('host_user_id', hostUserId)
+    .order('updated_at', { ascending: false })
+    .limit(10);
+  if (error || !data) return [];
+  return data.map((row) => ({
+    code: String(row.code),
+    title: String(row.title ?? 'SIDEQUEST Live Event'),
+    stage: String(row.stage ?? 'lobby'),
+    updatedAt: String(row.updated_at ?? ''),
+  }));
+}
+
+// =========================================================================
+// Host-Authoritative Player Action Broadcast (Supabase Realtime)
+// Players broadcast join/quest diffs; only the verified host persists them.
+// =========================================================================
+const SQ_DEL = '__SQ_DEL__';
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function computeDataDiff(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>
+): Record<string, unknown> {
+  const diff: Record<string, unknown> = {};
+  for (const key of Object.keys(next)) {
+    const pv = prev[key];
+    const nv = next[key];
+    if (pv === nv) continue;
+    if (isPlainObject(pv) && isPlainObject(nv)) {
+      const nested = computeDataDiff(pv, nv);
+      if (Object.keys(nested).length > 0) diff[key] = nested;
+    } else if (JSON.stringify(pv) !== JSON.stringify(nv)) {
+      diff[key] = nv;
+    }
+  }
+  for (const key of Object.keys(prev)) {
+    if (!(key in next)) diff[key] = SQ_DEL;
+  }
+  return diff;
+}
+
+export function applyDataDiff(
+  base: Record<string, unknown>,
+  diff: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base };
+  for (const key of Object.keys(diff)) {
+    const dv = diff[key];
+    if (dv === SQ_DEL) {
+      delete out[key];
+    } else if (isPlainObject(dv) && isPlainObject(out[key])) {
+      out[key] = applyDataDiff(out[key] as Record<string, unknown>, dv);
+    } else {
+      out[key] = dv;
+    }
+  }
+  return out;
+}
+
+export type PlayerActionMessage =
+  | { type: 'PLAYER_JOIN'; player: Player }
+  | { type: 'QUEST_DATA_DIFF'; instanceId: string; diff: Record<string, unknown>; phase?: string; phaseDurationSec?: number };
+
+const actionChannels = new Map<string, { channel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']>; ready: Promise<void> }>();
+
+function getOrCreateActionChannel(roomCode: string) {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const key = roomCode.trim().toUpperCase();
+  const existing = actionChannels.get(key);
+  if (existing) return existing;
+  const channel = client.channel(`sq_actions_${key}`, {
+    config: { broadcast: { ack: false, self: false } },
+  });
+  const ready = new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('Realtime channel timeout')), 4000);
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        window.clearTimeout(timer);
+        resolve();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        window.clearTimeout(timer);
+        actionChannels.delete(key);
+        reject(new Error(status));
+      }
+    });
+  });
+  const entry = { channel, ready };
+  actionChannels.set(key, entry);
+  return entry;
+}
+
+export async function sendPlayerAction(
+  roomCode: string,
+  action: PlayerActionMessage
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const entry = getOrCreateActionChannel(roomCode);
+  if (!entry) return false;
+  try {
+    await entry.ready;
+    const res = await entry.channel.send({
+      type: 'broadcast',
+      event: 'player_action',
+      payload: action,
+    });
+    return res === 'ok';
+  } catch (err) {
+    console.warn('Realtime player action warning:', err);
+    return false;
+  }
+}
+
+export function subscribeToPlayerActions(
+  code: string,
+  onAction: (action: PlayerActionMessage) => void
+): () => void {
+  if (!isSupabaseConfigured) return () => {};
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+  const key = code.trim().toUpperCase();
+  const channel = client
+    .channel(`sq_actions_${key}`, {
+      config: { broadcast: { ack: false, self: false } },
+    })
+    .on('broadcast', { event: 'player_action' }, ({ payload }) => {
+      if (payload && typeof payload === 'object' && 'type' in payload) {
+        onAction(payload as PlayerActionMessage);
+      }
+    })
+    .subscribe();
+
+  return () => {
+    void client.removeChannel(channel);
+  };
+}
+
+export async function createLiveRoom(params: {
+  title: string;
+  teamCount?: number;
+  template?: EventTemplate;
+  hostUserId: string;
+}): Promise<RoomState> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.');
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error('Unable to initialize Supabase client.');
+  }
+
+  const code = generateRoomCode();
+  const teamCount = Math.max(2, Math.min(10, params.teamCount ?? 5));
+  const teams: Team[] = Array.from({ length: teamCount }, (_, i) => {
+    const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
+    return {
+      id: generateId('team'),
+      name: preset.name,
+      color: preset.color,
+      symbol: preset.symbol,
+      order: i,
+    };
+  });
+
+  const tpl = params.template ?? BUILT_IN_TEMPLATES[0];
+  const now = Date.now();
+  const room: RoomState = {
+    id: generateId('room'),
+    code,
+    title: params.title.trim() || 'SIDEQUEST Live Event',
+    mode: 'live',
+    hostUserId: params.hostUserId,
+    stage: 'lobby',
+    locked: false,
+    revealUpcomingQuests: false,
+    teams,
+    players: [],
+    lineup: createLineupFromTemplate(tpl),
+    activeQuestInstanceId: null,
+    activeQuestState: null,
+    scoringSettings: { ...(tpl.scoringSettings ?? DEFAULT_SCORING_SETTINGS) },
+    transactions: [],
+    completedQuests: [],
+    finaleRevealStep: 0,
+    customContent: {},
+    disabledQuestIds: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Persist directly into public.rooms and fail loudly if Supabase rejects it
+  const { error: insertErr } = await client.from('rooms').insert({
+    code: room.code,
+    title: room.title,
+    host_user_id: room.hostUserId,
+    stage: room.stage,
+    locked: room.locked,
+    reveal_upcoming_quests: room.revealUpcomingQuests,
+    scoring_settings: room.scoringSettings,
+    public_snapshot: room,
+  });
+
+  if (insertErr) {
+    // Fallback to upsert RPC in case of schema/policy cache edge cases
+    const { error: rpcErr } = await client.rpc('sq_sync_room_snapshot', {
+      p_room_code: room.code,
+      p_snapshot: room,
+    });
+    if (rpcErr) {
+      throw new Error(`Failed to create room in Supabase: ${insertErr.message} (RPC: ${rpcErr.message})`);
+    }
+  }
+
+  try {
+    localStorage.setItem(`${STORAGE_ROOM_PREFIX}${room.code}`, JSON.stringify(room));
+    localStorage.setItem(STORAGE_LAST_CODE, room.code);
+  } catch {
+    // ignore storage quota errors
+  }
+  const listeners = localListeners.get(room.code);
+  if (listeners) listeners.forEach((fn) => fn(room));
+  getChannel(room.code)?.postMessage({ type: 'ROOM_UPDATE', state: room });
+  return room;
 }
 
 export function subscribeToRoom(code: string, listener: RoomListener): () => void {
@@ -250,7 +585,7 @@ export function subscribeToRoom(code: string, listener: RoomListener): () => voi
 }
 
 // =========================================================================
-// Room Creation & Simulation Builders
+// Room Creation & Lineup Builders
 // =========================================================================
 export function createLineupFromTemplate(template: EventTemplate): QuestLineupItem[] {
   return template.lineup
@@ -343,16 +678,24 @@ export function removeTeam(room: RoomState, teamId: string): RoomState {
   });
 }
 
-export function joinPlayer(room: RoomState, name: string, existingPlayerId?: string): { room: RoomState; player: Player } {
+export function joinPlayer(
+  room: RoomState,
+  name: string,
+  existingPlayerId?: string,
+  options?: { skipRemoteSync?: boolean }
+): { room: RoomState; player: Player } {
   const cleanName = name.trim().slice(0, 28);
   if (existingPlayerId) {
     const existing = room.players.find((p) => p.id === existingPlayerId);
     if (existing) {
       const updated: Player = { ...existing, name: cleanName || existing.name, connected: true, lastSeenAt: Date.now() };
-      const nextRoom = persistAndBroadcastRoom({
-        ...room,
-        players: room.players.map((p) => (p.id === existing.id ? updated : p)),
-      });
+      const nextRoom = persistAndBroadcastRoom(
+        {
+          ...room,
+          players: room.players.map((p) => (p.id === existing.id ? updated : p)),
+        },
+        options
+      );
       return { room: nextRoom, player: updated };
     }
   }
@@ -378,7 +721,10 @@ export function joinPlayer(room: RoomState, name: string, existingPlayerId?: str
     joinedAt: Date.now(),
     lastSeenAt: Date.now(),
   };
-  const nextRoom = persistAndBroadcastRoom({ ...room, players: [...room.players, player] });
+  const nextRoom = persistAndBroadcastRoom(
+    { ...room, players: [...room.players, player] },
+    options
+  );
   return { room: nextRoom, player };
 }
 
