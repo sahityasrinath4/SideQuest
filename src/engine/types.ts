@@ -94,7 +94,17 @@ export interface QuestResultRow {
   rawLabel: string;
   tieBreakerMs?: number | null;
   awardedXp: number;
+  explicitXp?: number;
   breakdown?: Record<string, string | number>;
+}
+
+export interface CustomWordFolder {
+  id: string;
+  name: string;
+  description?: string;
+  words: string[];
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface CompletedQuestRecord {
@@ -156,6 +166,8 @@ export interface RoomState {
   completedQuests: CompletedQuestRecord[];
   finaleRevealStep: number; // 0=hidden, 1=3rd, 2=2nd, 3=1st/all+confetti
   customContent: Record<string, unknown>;
+  wordFolders?: CustomWordFolder[];
+  activeWordFolderIds?: string[];
   disabledQuestIds: string[];
   createdAt: number;
   updatedAt: number;

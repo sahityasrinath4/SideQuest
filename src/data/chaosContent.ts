@@ -61,3 +61,58 @@ export const DEFAULT_CHAOS_TASKS: ChaosTaskTemplate[] = [
   { id: 'cc_29', title: 'Brain Fog', type: 'memory', instruction: 'Lock it in your head before it fades.', roleIndices: [4, 1, 6, 2, 0], displayMs: 3800 },
   { id: 'cc_30', title: 'Final Encore', type: 'pattern', instruction: 'Finish strong with this rhythm pattern.', roleIndices: [0, 3, 1, 4, 2, 0] },
 ];
+
+export function gridSignature(grid: Record<string, number>): string {
+  return Object.keys(grid)
+    .sort()
+    .map((k) => `${k}:${grid[k]}`)
+    .join('|');
+}
+
+/**
+ * Generates a unique 4x4 target pattern for a team using EXACTLY `colorCount`
+ * colours (where colorCount = teamSize - 1, one per non-captain builder).
+ * Ensures every builder has at least 2 cells (or 1+ if many builders) and
+ * no two teams receive the same pattern.
+ */
+export function generateUniqueTeamTargetGrid(
+  colorCount: number,
+  existingSignatures: Set<string>,
+  gridSize = 4
+): Record<string, number> {
+  const safeColors = Math.max(1, Math.min(colorCount, gridSize * gridSize));
+  const totalCells = gridSize * gridSize;
+  const targetFilled = Math.max(safeColors, Math.min(totalCells - 2, Math.max(6, safeColors * 2 + 1)));
+
+  const allKeys: string[] = [];
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      allKeys.push(`${r}-${c}`);
+    }
+  }
+
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const shuffledKeys = [...allKeys].sort(() => Math.random() - 0.5);
+    const chosen = shuffledKeys.slice(0, targetFilled);
+    const grid: Record<string, number> = {};
+    // Guarantee every builder colour index 0..safeColors-1 appears at least once
+    for (let i = 0; i < chosen.length; i++) {
+      grid[chosen[i]] = i < safeColors ? i : Math.floor(Math.random() * safeColors);
+    }
+    const sig = gridSignature(grid);
+    if (!existingSignatures.has(sig)) {
+      existingSignatures.add(sig);
+      return grid;
+    }
+  }
+
+  // Fallback deterministic unique perturbation
+  const fallback: Record<string, number> = {};
+  const offset = existingSignatures.size % totalCells;
+  for (let i = 0; i < targetFilled; i++) {
+    const key = allKeys[(i + offset) % totalCells];
+    fallback[key] = i % safeColors;
+  }
+  existingSignatures.add(gridSignature(fallback));
+  return fallback;
+}

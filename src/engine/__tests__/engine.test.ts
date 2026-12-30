@@ -9,6 +9,7 @@ import {
 import { getAllQuests, getQuestsByCategory, registerQuest } from '../registry';
 import { registerAllQuests } from '../../quests';
 import {
+  buildTeamLock2Challenges,
   DEFAULT_LAST_BELL_PACKS,
   distributeItemsDynamically,
   isChallengeAnswerCorrect,
@@ -21,11 +22,13 @@ import {
   reassignDisconnectedClues,
   type LastBellState,
 } from '../../quests/the-last-bell';
+import { colourChaosModule, computeChaosResults } from '../../quests/colour-chaos';
 import { MIN_TEAM_SIZE, validateTeamsForQuest } from '../../services/gameStore';
 import { DEFAULT_FIT_CHALLENGES, FIT_CATEGORIES } from '../../data/fitContent';
-import { DEFAULT_CHAOS_TASKS } from '../../data/chaosContent';
+import { DEFAULT_CHAOS_TASKS, generateUniqueTeamTargetGrid, gridSignature } from '../../data/chaosContent';
 import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS } from '../../data/badIdeasContent';
 import { DEFAULT_PICTURE_PERFECT_SETS } from '../../data/picturePerfectContent';
+import { parseWordList, scrambleWord } from '../../data/wordFolders';
 import type { RoomState } from '../types';
 
 // 1. Dynamic XP scaling
@@ -220,5 +223,76 @@ registerQuest({
   name: 'Custom Plug-in Quest',
 });
 assert.equal(getAllQuests().length, 6);
+
+// 8. Negative Bad Ideas twists sanity check
+for (const tw of DEFAULT_PITCH_TWISTS) {
+  const lower = tw.text.toLowerCase();
+  assert.ok(!lower.includes('too cool'), `Twist must not say "too cool": ${tw.text}`);
+  assert.ok(!lower.includes('limited edition'), `Twist must not assign limited-edition task: ${tw.text}`);
+  assert.ok(!lower.includes('double the price'), `Twist must not assign pricing task: ${tw.text}`);
+}
+
+// 9. Explicit XP override honors 0 XP
+const explicitScored = assignStandardisedXp(
+  [
+    { teamId: 'fast', rank: 1, rawScore: 10000, rawLabel: 'Done', explicitXp: 100 },
+    { teamId: 'slow', rank: 2, rawScore: 10000, rawLabel: 'Done', explicitXp: 0 },
+    { teamId: 'dnf', rank: 3, rawScore: 10, rawLabel: 'Incomplete', explicitXp: 0 },
+  ],
+  3
+);
+assert.equal(explicitScored[0].awardedXp, 100);
+assert.equal(explicitScored[1].awardedXp, 0);
+assert.equal(explicitScored[2].awardedXp, 0);
+
+// 10. Colour Chaos unique target grids + x-1 colours + speed scoring (slowest & incomplete = 0 XP)
+const seenSigs = new Set<string>();
+const g1 = generateUniqueTeamTargetGrid(2, seenSigs);
+seenSigs.add(gridSignature(g1));
+const g2 = generateUniqueTeamTargetGrid(2, seenSigs);
+assert.notEqual(gridSignature(g1), gridSignature(g2), 'Teams must receive unique target grids');
+assert.ok(Object.values(g1).includes(0) && Object.values(g1).includes(1), 'Grid must use both builder colours');
+
+const chaosInit = colourChaosModule.createInitialState(testRoom, {
+  instanceId: 'cc1',
+  questId: 'colour-chaos',
+  order: 0,
+  status: 'active',
+  rounds: 1,
+  config: colourChaosModule.defaultConfig,
+  scoringWeights: colourChaosModule.defaultScoringWeights,
+}) as {
+  startedAt: number;
+  teamProgress: Record<string, { captainId: string | null; builderIds: string[]; targetGrid: Record<string, number>; grid: Record<string, number>; finishedAt: number | null }>;
+};
+assert.equal(chaosInit.teamProgress.tA.builderIds.length, 2, 'Team of 3 has 1 captain + 2 builders');
+assert.equal(new Set(Object.values(chaosInit.teamProgress.tA.targetGrid)).size, 2, 'Team of 3 uses x-1 = 2 colours');
+assert.equal(chaosInit.teamProgress.tB.builderIds.length, 4, 'Team of 5 has 1 captain + 4 builders');
+assert.equal(new Set(Object.values(chaosInit.teamProgress.tB.targetGrid)).size, 4, 'Team of 5 uses x-1 = 4 colours');
+assert.equal(chaosInit.teamProgress.tC.builderIds.length, 7, 'Team of 8 has 1 captain + 7 builders');
+assert.equal(new Set(Object.values(chaosInit.teamProgress.tC.targetGrid)).size, 7, 'Team of 8 uses x-1 = 7 colours');
+// Simulate tA finishing fastest, tB finishing slowest, tC incomplete
+chaosInit.teamProgress.tA.finishedAt = chaosInit.startedAt + 10000;
+chaosInit.teamProgress.tB.finishedAt = chaosInit.startedAt + 40000;
+chaosInit.teamProgress.tC.finishedAt = null;
+const chaosRes = computeChaosResults(chaosInit as never, testRoom);
+assert.equal(chaosRes.find((r) => r.teamId === 'tA')?.explicitXp, 100, 'Fastest gets max XP');
+assert.equal(chaosRes.find((r) => r.teamId === 'tB')?.explicitXp, 0, 'Slowest finisher gets 0 XP');
+assert.equal(chaosRes.find((r) => r.teamId === 'tC')?.explicitXp, 0, 'Incomplete team gets 0 XP');
+
+// 11. Last Bell Lock 2 exact task count per team size + custom word folder weaving
+assert.equal(initialLb.teamProgress.tA.lock2Challenges?.length, 3, 'Team of 3 gets EXACTLY 3 Lock 2 tasks');
+assert.equal(initialLb.teamProgress.tA.lock2Code?.length, 3, 'Team of 3 Lock 2 code length matches 3');
+assert.equal(initialLb.teamProgress.tB.lock2Challenges?.length, 5, 'Team of 5 gets EXACTLY 5 Lock 2 tasks');
+assert.equal(initialLb.teamProgress.tC.lock2Challenges?.length, 8, 'Team of 8 gets EXACTLY 8 Lock 2 tasks');
+const customLock2 = buildTeamLock2Challenges(DEFAULT_LAST_BELL_PACKS[0], 5, ['HOLOGRAM', 'CAMPUS'], 1);
+assert.equal(customLock2.challenges.length, 5);
+assert.equal(customLock2.code, customLock2.challenges.map((c) => c.rewardDigit).join(''));
+assert.ok(customLock2.challenges.some((c) => c.answer === 'HOLOGRAM' || c.answer === 'CAMPUS'));
+
+// 12. Word Folder helpers
+assert.deepEqual(parseWordList('Apple, banana\nApple;  cherry\n'), ['Apple', 'banana', 'cherry']);
+const scr = scrambleWord('PLANET', 2);
+assert.notEqual(scr.replace(/[^A-Z]/g, ''), 'PLANET');
 
 console.log('ALL SIDEQUEST ENGINE & CONTENT TESTS PASSED ✓');

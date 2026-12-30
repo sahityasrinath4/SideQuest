@@ -20,14 +20,17 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  buildTeamLock2Challenges,
   DEFAULT_LAST_BELL_PACKS,
   distributeItemsDynamically,
   isChallengeAnswerCorrect,
   type LastBellDoorId,
   type LastBellEvidenceReliability,
+  type LastBellMiniChallenge,
   type LastBellPuzzlePack,
   type LastBellVisualSpec,
 } from '../../data/lastBellContent';
+import { getActiveEventWords } from '../../data/wordFolders';
 import { formatElapsed } from '../../components/SharedUI';
 import { computeCompetitionRanks } from '../../engine/scoring';
 import type { QuestContextProps, QuestModule, RoomState } from '../../engine/types';
@@ -50,6 +53,8 @@ export interface LastBellTeamProgress {
   lock1ClueAssignments: Record<string, string[]>;
   lock1Submissions: string[];
   lock1SolvedAt: number | null;
+  lock2Challenges?: LastBellMiniChallenge[];
+  lock2Code?: string;
   lock2SolvedChallengeIds: string[];
   lock2Viewing: Record<string, string>; // playerId -> challengeId
   lock2Submissions: string[];
@@ -109,12 +114,14 @@ function getCooldownRemainingMs(prog: LastBellTeamProgress, timerPaused: boolean
 }
 
 export function computeLastBellResults(state: LastBellState, room: RoomState) {
+  const pack = getPack(room, state.packId);
   return computeCompetitionRanks(
     room.teams.map((team) => {
       const p = state.teamProgress[team.id];
       const escaped = Boolean(p?.escaped);
       const completedLocks = p?.completedLocks ?? 0;
       const miniDone = p?.lock2SolvedChallengeIds?.length ?? 0;
+      const miniTotal = p?.lock2Challenges?.length ?? pack.lock2.challenges.length;
 
       // Escaped teams always outrank unfinished teams (4000 base),
       // then unfinished rank by locks completed (x100) + Lock 2 mini-challenges solved (x10).
@@ -125,7 +132,7 @@ export function computeLastBellResults(state: LastBellState, room: RoomState) {
 
       const rawLabel = escaped
         ? `ESCAPED — ${formatElapsed(p?.completionMs ?? null)}`
-        : `${completedLocks}/3 locks · ${miniDone}/4 puzzles`;
+        : `${completedLocks}/3 locks · ${miniDone}/${miniTotal} puzzles`;
 
       return {
         teamId: team.id,
@@ -135,7 +142,7 @@ export function computeLastBellResults(state: LastBellState, room: RoomState) {
         breakdown: {
           Status: escaped ? 'Escaped' : `Lock ${p?.currentLock ?? 1}`,
           Locks: `${completedLocks}/3`,
-          'Lock 2 Puzzles': `${miniDone}/4`,
+          'Lock 2 Puzzles': `${miniDone}/${miniTotal}`,
           Time: escaped ? formatElapsed(p?.completionMs ?? null) : '—',
           Hint: p?.hintUsed ? 'Used' : 'Unused',
         },
@@ -350,7 +357,7 @@ export function manuallyUnlockTeamLock(
           ...prog,
           currentLock: 3,
           completedLocks: Math.max(prog.completedLocks, 2),
-          lock2SolvedChallengeIds: pack.lock2.challenges.map((c) => c.id),
+          lock2SolvedChallengeIds: (prog.lock2Challenges ?? pack.lock2.challenges).map((c) => c.id),
           lock2SolvedAt: elapsed,
           lastProgressAt: elapsed,
           cooldownUntil: null,
@@ -536,7 +543,7 @@ const LastBellHostView: React.FC<QuestContextProps> = ({
                   {prog.lock1Submissions.length > 0 ? prog.lock1Submissions.join(', ') : 'None yet'}
                 </div>
                 <div>
-                  <strong>Lock 2 solved:</strong> {prog.lock2SolvedChallengeIds.length}/4 puzzles
+                  <strong>Lock 2 solved:</strong> {prog.lock2SolvedChallengeIds.length}/{(prog.lock2Challenges ?? pack.lock2.challenges).length} puzzles ({members.length} players)
                   {prog.lock2Submissions.length > 0 && ` · Tried: ${prog.lock2Submissions.join(', ')}`}
                 </div>
                 <div>
@@ -613,8 +620,11 @@ const LastBellHostView: React.FC<QuestContextProps> = ({
 
           <div className="space-y-2 bg-white p-3 rounded-xl border border-[#282339]/25">
             <div className="font-display font-extrabold text-sm">
-              Lock 2 · Code: <span className="font-mono text-[#7655B5]">{pack.lock2.code}</span>
+              Lock 2 · Base Pack Code: <span className="font-mono text-[#7655B5]">{pack.lock2.code}</span>
             </div>
+            <p className="text-[11px] text-[#282339]/70">
+              Each team automatically receives <strong>1 puzzle per player</strong> (starting with the pack’s 4 core puzzles below + harder extras / active custom words).
+            </p>
             <ul className="space-y-1.5">
               {pack.lock2.challenges.map((ch, i) => (
                 <li key={ch.id} className="p-2 rounded bg-[#F3F1F7]">
@@ -661,9 +671,12 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
   const team = currentPlayer?.teamId ? room.teams.find((t) => t.id === currentPlayer.teamId) : null;
   const prog = team ? state.teamProgress[team.id] : null;
 
+  const teamChallenges = prog?.lock2Challenges ?? pack.lock2.challenges;
+  const teamLock2Code = prog?.lock2Code ?? pack.lock2.code;
+
   const [codeInput, setCodeInput] = useState('');
   const [confirmCode, setConfirmCode] = useState(false);
-  const [activeStationId, setActiveStationId] = useState<string>(pack.lock2.challenges[0].id);
+  const [activeStationId, setActiveStationId] = useState<string>(teamChallenges[0]?.id ?? pack.lock2.challenges[0].id);
   const [stationAnswer, setStationAnswer] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [confirmHint, setConfirmHint] = useState(false);
@@ -847,7 +860,7 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
   };
 
   const submitMiniChallenge = (challengeId: string) => {
-    const ch = pack.lock2.challenges.find((c) => c.id === challengeId);
+    const ch = teamChallenges.find((c) => c.id === challengeId);
     if (!ch || !stationAnswer.trim()) return;
     if (prog.lock2SolvedChallengeIds.includes(challengeId)) return;
 
@@ -883,14 +896,15 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
   };
 
   const submitLock2Code = () => {
-    if (inCooldown || codeInput.trim().length !== 4) return;
+    const requiredLen = teamChallenges.length;
+    if (inCooldown || codeInput.trim().length !== requiredLen) return;
     const clean = codeInput.trim();
     const nowTs = Date.now();
-    if (prog.lock2SolvedChallengeIds.length < 4) {
-      setFeedback({ tone: 'err', text: 'Complete all 4 mini-challenges first to unlock the code.' });
+    if (prog.lock2SolvedChallengeIds.length < requiredLen) {
+      setFeedback({ tone: 'err', text: `Complete all ${requiredLen} mini-challenges first to unlock the code.` });
       return;
     }
-    if (clean === pack.lock2.code) {
+    if (clean === teamLock2Code) {
       updateQuestData((prev) => {
         const s = prev as unknown as LastBellState;
         const tp = s.teamProgress[team.id];
@@ -942,7 +956,7 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
       });
       setConfirmCode(false);
       setCodeInput('');
-      setFeedback({ tone: 'err', text: `Incorrect order/code. Wait ${state.retryCooldownSec}s and enter digits 1→2→3→4.` });
+      setFeedback({ tone: 'err', text: `Incorrect order/code. Wait ${state.retryCooldownSec}s and enter digits 1→${requiredLen}.` });
     }
   };
 
@@ -1203,8 +1217,12 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
       {/* ---------------- LOCK 2: DIVIDE AND CONQUER ---------------- */}
       {prog.currentLock === 2 && (
         <div className="space-y-4">
+          <div className="text-xs font-bold text-[#7655B5] flex items-center justify-between px-1">
+            <span>{teamChallenges.length} stations (1 per player) — split up & solve!</span>
+            <span className="font-mono">{prog.lock2SolvedChallengeIds.length}/{teamChallenges.length} solved</span>
+          </div>
           <div className="grid grid-cols-2 gap-2.5">
-            {pack.lock2.challenges.map((ch, idx) => {
+            {teamChallenges.map((ch, idx) => {
               const solved = prog.lock2SolvedChallengeIds.includes(ch.id);
               const viewers = Object.entries(prog.lock2Viewing).filter(
                 ([pid, cid]) => cid === ch.id && room.players.some((p) => p.id === pid && p.teamId === team.id)
@@ -1237,7 +1255,7 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
           </div>
 
           {(() => {
-            const active = pack.lock2.challenges.find((c) => c.id === activeStationId) ?? pack.lock2.challenges[0];
+            const active = teamChallenges.find((c) => c.id === activeStationId) ?? teamChallenges[0];
             const solved = prog.lock2SolvedChallengeIds.includes(active.id);
             return (
               <div className="sq-card p-4 bg-white space-y-3">
@@ -1281,10 +1299,12 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
           })()}
 
           <div className="sq-card p-4 bg-[#F3F1F7] space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold">
-              <span className="uppercase tracking-wider text-[#7655B5]">Assembled Code (1 → 2 → 3 → 4)</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+              <span className="uppercase tracking-wider text-[#7655B5]">
+                Assembled Code (1 → {teamChallenges.length})
+              </span>
               <span className="font-mono">
-                {pack.lock2.challenges
+                {teamChallenges
                   .map((c) => (prog.lock2SolvedChallengeIds.includes(c.id) ? c.rewardDigit : '_'))
                   .join(' ')}
               </span>
@@ -1293,16 +1313,20 @@ const LastBellPlayerView: React.FC<QuestContextProps> = ({
               <input
                 type="text"
                 inputMode="numeric"
-                maxLength={4}
-                disabled={inCooldown || prog.lock2SolvedChallengeIds.length < 4}
+                maxLength={teamChallenges.length}
+                disabled={inCooldown || prog.lock2SolvedChallengeIds.length < teamChallenges.length}
                 value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="4-digit code"
-                className="sq-input font-mono text-xl tracking-[0.35em] text-center bg-white flex-1"
+                onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, teamChallenges.length))}
+                placeholder={`${teamChallenges.length}-digit code`}
+                className="sq-input font-mono text-xl tracking-[0.25em] text-center bg-white flex-1"
               />
               <button
                 type="button"
-                disabled={inCooldown || prog.lock2SolvedChallengeIds.length < 4 || codeInput.length !== 4}
+                disabled={
+                  inCooldown ||
+                  prog.lock2SolvedChallengeIds.length < teamChallenges.length ||
+                  codeInput.length !== teamChallenges.length
+                }
                 onClick={submitLock2Code}
                 className="sq-btn bg-[#D9ED9D] px-4 py-2 text-sm disabled:opacity-50"
               >
@@ -1510,7 +1534,7 @@ export const lastBellModule: QuestModule = {
   instructions: [
     'All teams race simultaneously through 3 locks in order: Missing Pieces → Divide & Conquer → Final Decision.',
     'Lock 1 splits private clues across your team — read them aloud to crack the 4-digit code.',
-    'Lock 2 opens 4 parallel mini-challenges with no captain — switch freely and assemble the reward digits.',
+    'Lock 2 opens 1 challenging mini-puzzle per player — solve them in parallel and assemble the code.',
     'Lock 3 delivers private evidence cards — weigh reliability and timestamps to reach a majority door vote.',
   ],
   categories: ['Leadership', 'Communication', 'Strategy', 'Teamwork', 'Problem-solving'],
@@ -1555,10 +1579,12 @@ export const lastBellModule: QuestModule = {
     const wrongDoorPenaltySec = Number(item.config.wrongDoorPenaltySec ?? 30);
     const now = Date.now();
 
+    const customWords = getActiveEventWords(room);
     const teamProgress: Record<string, LastBellTeamProgress> = {};
     room.teams.forEach((team, teamIdx) => {
       const members = room.players.filter((p) => p.teamId === team.id);
       const memberIds = members.map((m) => m.id);
+      const lock2Set = buildTeamLock2Challenges(pack, Math.max(1, members.length), customWords, teamIdx);
       teamProgress[team.id] = {
         teamId: team.id,
         currentLock: 1,
@@ -1570,6 +1596,8 @@ export const lastBellModule: QuestModule = {
         lock1ClueAssignments: distributeItemsDynamically(pack.lock1.clues, memberIds, teamIdx),
         lock1Submissions: [],
         lock1SolvedAt: null,
+        lock2Challenges: lock2Set.challenges,
+        lock2Code: lock2Set.code,
         lock2SolvedChallengeIds: [],
         lock2Viewing: {},
         lock2Submissions: [],

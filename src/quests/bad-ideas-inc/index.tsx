@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Award, Check, Megaphone, Play, Vote, Zap } from 'lucide-react';
 import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS, type BadIdeaProduct, type PitchPlotTwist } from '../../data/badIdeasContent';
+import { getActiveEventWords } from '../../data/wordFolders';
 import { computeCompetitionRanks } from '../../engine/scoring';
 import type { QuestContextProps, QuestModule, RoomState } from '../../engine/types';
 import { sound } from '../../engine/sound';
@@ -271,23 +272,29 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
           <h4 className="font-display font-extrabold text-2xl">{activeProduct.name}</h4>
           <p className="text-sm text-[#282339]/75">{activeProduct.tagline}</p>
           {state.twistRevealed ? (
-            <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#EAAE71] text-sm font-display font-extrabold flex items-center gap-2">
-              <Zap className="w-4 h-4 shrink-0" />
-              Plot Twist Dropped!
+            <div className="p-4 rounded-xl border-2 border-[#282339] bg-[#F8DCD6] space-y-1">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#B42318] flex items-center gap-1.5">
+                <Zap className="w-4 h-4 shrink-0" /> Plot Twist Active!
+              </div>
+              <p className="text-base font-display font-extrabold text-[#282339]">
+                {activeTwist?.text}
+              </p>
             </div>
           ) : (
-            <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#F8DCD6]/60 text-sm font-bold">
-              Plot twist ready — hidden until dropped.
+            <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#FAF0B8]/60 text-sm font-bold">
+              Plot twist ready — click “Drop Plot Twist!” to reveal it on the big screen.
             </div>
           )}
-          <details className="text-xs text-[#282339]/75">
-            <summary className="cursor-pointer font-bold hover:text-[#7655B5]">
-              Host eyes only: view queued twist
-            </summary>
-            <p className="mt-1.5 p-2.5 rounded-lg border border-[#282339]/25 bg-white font-medium text-[#282339]">
-              {activeTwist?.text}
-            </p>
-          </details>
+          {!state.twistRevealed && (
+            <details className="text-xs text-[#282339]/75">
+              <summary className="cursor-pointer font-bold hover:text-[#7655B5]">
+                Preview queued twist before dropping
+              </summary>
+              <p className="mt-1.5 p-2.5 rounded-lg border border-[#282339]/25 bg-white font-medium text-[#282339]">
+                {activeTwist?.text}
+              </p>
+            </details>
+          )}
         </div>
       )}
 
@@ -377,9 +384,13 @@ const BadIdeasPlayerView: React.FC<QuestContextProps> = ({
           {isMyTeam ? 'Keep pitching smoothly even when the Plot Twist drops!' : 'Voting opens after every team pitches.'}
         </p>
         {isMyTeam && state.twistRevealed && (
-          <div className="p-4 rounded-xl border-2 border-[#282339] bg-[#EAAE71] font-display font-extrabold text-lg sq-animate-pop flex items-center justify-center gap-2">
-            <Zap className="w-5 h-5 shrink-0" />
-            Plot Twist Dropped!
+          <div className="p-4 rounded-xl border-2 border-[#282339] bg-[#F8DCD6] space-y-1.5 sq-animate-pop text-left">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#B42318] flex items-center gap-1.5">
+              <Zap className="w-4 h-4 shrink-0" /> Plot Twist Dropped!
+            </div>
+            <p className="font-display font-extrabold text-base text-[#282339]">
+              {state.twistsByTeam[currentPlayer.teamId]?.text}
+            </p>
           </div>
         )}
       </div>
@@ -504,10 +515,12 @@ const BadIdeasDisplayView: React.FC<QuestContextProps> = ({ room, questState }) 
       </div>
 
       {state.twistRevealed && (
-        <div className="sq-card p-6 bg-[#EAAE71] sq-animate-pop flex items-center justify-center gap-3">
-          <Zap className="w-7 h-7 shrink-0" />
-          <p className="font-display font-extrabold text-3xl sm:text-4xl uppercase tracking-wide">
-            Plot Twist Dropped!
+        <div className="sq-card p-6 sm:p-8 bg-[#F8DCD6] sq-animate-pop space-y-2 border-3 border-[#282339]">
+          <div className="inline-flex items-center justify-center gap-2 text-sm font-bold uppercase tracking-widest text-[#B42318]">
+            <Zap className="w-5 h-5 shrink-0" /> Plot Twist Dropped!
+          </div>
+          <p className="font-display font-extrabold text-2xl sm:text-4xl text-[#282339] leading-tight">
+            {activeTeam ? state.twistsByTeam[activeTeam.id]?.text : ''}
           </p>
         </div>
       )}
@@ -551,13 +564,21 @@ export const badIdeasModule: QuestModule = {
     { id: 'voting', label: 'Anonymous Voting' },
   ],
   createInitialState: (room) => {
-    const shuffledProducts = shuffleArray(DEFAULT_BAD_IDEAS);
+    const customWords = getActiveEventWords(room);
+    const folderProducts: BadIdeaProduct[] = customWords.map((w, i) => ({
+      id: `bi_wf_${i}`,
+      name: w,
+      tagline: 'Custom event product — pitch it like your funding depends on it.',
+    }));
+    const productPool = folderProducts.length > 0
+      ? [...shuffleArray(folderProducts), ...shuffleArray(DEFAULT_BAD_IDEAS)]
+      : shuffleArray(DEFAULT_BAD_IDEAS);
     const shuffledTwists = shuffleArray(DEFAULT_PITCH_TWISTS);
     const pitchOrder = shuffleArray(room.teams.map((t) => t.id));
     const productsByTeam: Record<string, BadIdeaProduct> = {};
     const twistsByTeam: Record<string, PitchPlotTwist> = {};
     room.teams.forEach((team, idx) => {
-      productsByTeam[team.id] = shuffledProducts[idx % shuffledProducts.length];
+      productsByTeam[team.id] = productPool[idx % productPool.length];
       twistsByTeam[team.id] = shuffledTwists[idx % shuffledTwists.length];
     });
     return {

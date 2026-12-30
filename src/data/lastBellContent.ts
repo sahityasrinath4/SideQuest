@@ -1,3 +1,5 @@
+import { scrambleWord } from './wordFolders';
+
 export type LastBellDifficulty = 'easy' | 'medium' | 'hard';
 export type LastBellChallengeType = 'logic' | 'visual' | 'word' | 'numerical';
 export type LastBellDoorId = 'A' | 'B' | 'C';
@@ -208,42 +210,42 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
     lock2: {
       title: 'Divide and Conquer',
-      prompt: 'Split up freely and solve all four independent stations to reveal the 4-digit corridor code in order (1 → 2 → 3 → 4).',
+      prompt: 'Split up freely and solve every independent station to reveal your team’s corridor code in order.',
       code: '7392',
-      hint: 'Assign at least one player to the Visual and Numerical stations first, and enter the four purple reward digits in order 1–2–3–4.',
+      hint: 'Check the total squares of ALL sizes (1×1, 2×2, 3×3) and shift the cipher letters BACK by 2.',
       challenges: [
         {
           id: 'p1-logic',
           type: 'logic',
-          title: 'Seating Logic',
-          prompt: 'Maya sits immediately left of Dev. Kabir sits immediately right of Dev. Aarav sits at the far left. Who sits 3rd from the left? (Reply A, B, C, or D) — A: Aarav, B: Maya, C: Dev, D: Kabir.',
-          answer: 'C',
-          acceptedAnswers: ['DEV', 'C: DEV'],
+          title: 'Race Order Deduction',
+          prompt: 'Five students (Maya, Dev, Kabir, Riya, Aarav) finish a race in places 1st to 5th. Maya finishes immediately before Dev. Riya finishes immediately before Aarav. Kabir finishes ahead of both Maya and Riya. Maya finishes before Riya. Who finishes 3rd?',
+          answer: 'DEV',
+          acceptedAnswers: ['DEV'],
           rewardDigit: '7',
         },
         {
           id: 'p1-visual',
           type: 'visual',
-          title: 'Tile Pattern',
-          prompt: 'Look at the growing square tile grids (1×1, 2×2, 3×3). How many tiles are in the 4th grid?',
-          visual: { kind: 'squares-sequence', caption: '1 → 4 → 9 → ?' },
-          answer: '16',
+          title: 'Hidden Squares Count',
+          prompt: 'Look closely at the 3×3 tile grid on the right. How many TOTAL squares of ANY size (1×1, 2×2, and 3×3 combined) exist inside it?',
+          visual: { kind: 'squares-sequence', caption: 'Count 1×1 + 2×2 + 3×3 inside the 3×3 grid' },
+          answer: '14',
           rewardDigit: '3',
         },
         {
           id: 'p1-word',
           type: 'word',
-          title: 'Unscramble the Signal',
-          prompt: 'Unscramble the letters L · E · B · L to name the object that rings at the end of the college day.',
-          answer: 'BELL',
+          title: 'Shift-2 Cipher',
+          prompt: 'Each letter of a 5-letter hallway fixture was shifted FORWARD by +2 (A→C, B→D, …, Z→B). Decode: E · N · Q · E · M',
+          answer: 'CLOCK',
           rewardDigit: '9',
         },
         {
           id: 'p1-num',
           type: 'numerical',
-          title: 'Sequence Surge',
-          prompt: 'What number comes next in the sequence: 3, 6, 12, ?',
-          answer: '24',
+          title: 'Doubling Surge',
+          prompt: 'Find the next number in the sequence: 2, 5, 11, 23, 47, ?',
+          answer: '95',
           rewardDigit: '2',
         },
       ],
@@ -331,41 +333,42 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
     lock2: {
       title: 'Divide and Conquer',
-      prompt: 'Solve all four trophy-room stations in parallel and enter the revealed 4-digit code in order.',
+      prompt: 'Solve every trophy-room station in parallel and enter the revealed code digits in order.',
       code: '5816',
-      hint: 'Unscramble the trophy word and count sides on the next polygon (hexagon = 6).',
+      hint: 'For diagonals use n(n−3)÷2. Test what happens if Captain A were lying!',
       challenges: [
         {
           id: 'p2-logic',
           type: 'logic',
-          title: 'Calendar Deduction',
-          prompt: 'If yesterday was Sunday, what day is tomorrow?',
-          answer: 'TUESDAY',
+          title: 'Truth & Liar Gate',
+          prompt: 'Two captains guard the trophy key: one ALWAYS tells the truth and one ALWAYS lies. Captain A says: “At least one of us is a liar.” Is Captain A the TRUTH-teller or the LIAR? (Reply TRUTH or LIAR)',
+          answer: 'TRUTH',
+          acceptedAnswers: ['TRUTH TELLER', 'TRUTH-TELLER', 'TRUTHTELLER'],
           rewardDigit: '5',
         },
         {
           id: 'p2-visual',
           type: 'visual',
-          title: 'Polygon Sides',
-          prompt: 'Each shape adds one more side: triangle (3), square (4), pentagon (5). How many sides does the next shape have?',
-          visual: { kind: 'polygon-sides', caption: '3 → 4 → 5 → ?' },
-          answer: '6',
+          title: 'Polygon Diagonals',
+          prompt: 'A triangle (3 sides) has 0 diagonals, a square (4) has 2, and a pentagon (5) has 5. How many diagonals does a hexagon (6 sides) have?',
+          visual: { kind: 'polygon-sides', caption: 'Diagonals: 0 → 2 → 5 → ?' },
+          answer: '9',
           rewardDigit: '8',
         },
         {
           id: 'p2-word',
           type: 'word',
-          title: 'Award Unscramble',
-          prompt: 'Unscramble the letters P · Y · H · O · R · T to name the prize missing from the glass case.',
-          answer: 'TROPHY',
+          title: 'Leader Anagram',
+          prompt: 'Unscramble all 7 letters to name the player who leads a team onto the stage: P · I · N · A · T · A · C',
+          answer: 'CAPTAIN',
           rewardDigit: '1',
         },
         {
           id: 'p2-num',
           type: 'numerical',
-          title: 'Scoreboard Step',
-          prompt: 'What number continues the sequence: 5, 10, 15, ?',
-          answer: '20',
+          title: 'Scoreboard Gaps',
+          prompt: 'Find the next number in the scoreboard log: 4, 7, 13, 22, 34, ?',
+          answer: '49',
           rewardDigit: '6',
         },
       ],
@@ -453,41 +456,41 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
     lock2: {
       title: 'Divide and Conquer',
-      prompt: 'Clear all four fest-control desks simultaneously and submit the 4-digit reward code.',
+      prompt: 'Clear every fest-control desk simultaneously and submit the reward code in order.',
       code: '4173',
-      hint: 'Each station multiplies or rearranges a simple backstage clue. Submit the four reward digits left-to-right.',
+      hint: '6 managers each shake hands with 5 others, divided by 2. Shift cipher letters BACK by 3.',
       challenges: [
         {
           id: 'p3-logic',
           type: 'logic',
-          title: 'Badge Queue',
-          prompt: 'Red badge is behind Green. Blue badge is first in line. Which color badge is at the front?',
-          answer: 'BLUE',
+          title: 'Backstage Handshakes',
+          prompt: 'At soundcheck, 6 band managers each shake hands with every other manager exactly once. How many total handshakes occur?',
+          answer: '15',
           rewardDigit: '4',
         },
         {
           id: 'p3-visual',
           type: 'visual',
-          title: 'Stage Light Array',
-          prompt: 'Count the total number of spotlights shown in the 3 × 4 stage array.',
-          visual: { kind: 'dot-grid', caption: '3 rows × 4 spotlights' },
-          answer: '12',
+          title: 'Spotlight Pairs',
+          prompt: 'In the 3×4 stage spotlight grid, how many adjacent pairs (horizontal left-right OR vertical up-down, no diagonals) touch each other?',
+          visual: { kind: 'dot-grid', caption: 'Count horizontal pairs + vertical pairs' },
+          answer: '17',
           rewardDigit: '1',
         },
         {
           id: 'p3-word',
           type: 'word',
-          title: 'Backstage Word',
-          prompt: 'Unscramble G · A · T · E · S to name where the headline band performs.',
-          answer: 'STAGE',
+          title: 'Shift-3 Fest Code',
+          prompt: 'Every letter of a 6-letter concert word was shifted FORWARD by +3 (A→D, B→E, …, Z→C). Decode: H · Q · F · R · U · H',
+          answer: 'ENCORE',
           rewardDigit: '7',
         },
         {
           id: 'p3-num',
           type: 'numerical',
           title: 'Tempo Multiplier',
-          prompt: 'Find the missing value in the sequence: 3, 9, ?, 81',
-          answer: '27',
+          prompt: 'Find the missing value in the BPM sequence: 2, 3, 5, 9, 17, ?, 65',
+          answer: '33',
           rewardDigit: '3',
         },
       ],
@@ -575,41 +578,43 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
     lock2: {
       title: 'Divide and Conquer',
-      prompt: 'Bring all four optics diagnostic modules online to assemble the 4-digit airlock code.',
+      prompt: 'Bring every optics diagnostic module online to assemble the airlock code in order.',
       code: '9048',
-      hint: 'Complete the square-number sequence and unscramble the light-splitting crystal.',
+      hint: 'Write the emitter price as lens + 100! Each dial wedge equals 45°.',
       challenges: [
         {
           id: 'p4-logic',
           type: 'logic',
-          title: 'Power Check',
-          prompt: 'All lasers require power. Room 4 has zero power. Is the laser in Room 4 active? (YES or NO)',
-          answer: 'NO',
+          title: 'Optics Budget Trap',
+          prompt: 'A laser emitter and its lens together cost $110. The emitter costs $100 more than the lens. How many dollars does the lens alone cost? (Number only)',
+          answer: '5',
+          acceptedAnswers: ['$5'],
           rewardDigit: '9',
         },
         {
           id: 'p4-visual',
           type: 'visual',
-          title: 'Calibration Wedges',
-          prompt: 'Each calibration dial adds 2 more shaded wedges: 2, 4, 6. How many wedges are shaded on the 4th dial?',
-          visual: { kind: 'wedge-sequence', caption: '2 → 4 → 6 → ?' },
-          answer: '8',
+          title: 'Unshaded Calibration Angle',
+          prompt: 'Each dial is divided into 8 equal wedges (full circle = 360°). On the 3rd dial (6 shaded wedges), how many degrees are NOT shaded?',
+          visual: { kind: 'wedge-sequence', caption: '360° ÷ 8 wedges = 45° per wedge' },
+          answer: '90',
+          acceptedAnswers: ['90°', '90 DEGREES'],
           rewardDigit: '0',
         },
         {
           id: 'p4-word',
           type: 'word',
-          title: 'Optics Unscramble',
-          prompt: 'Unscramble S · I · R · P · M to name the glass block that splits white light into a rainbow.',
-          answer: 'PRISM',
+          title: 'Quantum Anagram',
+          prompt: 'Unscramble all 6 letters to name a single particle of light: N · O · H · T · O · P',
+          answer: 'PHOTON',
           rewardDigit: '4',
         },
         {
           id: 'p4-num',
           type: 'numerical',
-          title: 'Square Growth',
-          prompt: 'What comes next: 1, 4, 9, 16, ?',
-          answer: '25',
+          title: 'Oblong Growth',
+          prompt: 'Find the next number in the calibration series: 2, 6, 12, 20, 30, ?',
+          answer: '42',
           rewardDigit: '8',
         },
       ],
@@ -697,41 +702,42 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
     lock2: {
       title: 'Divide and Conquer',
-      prompt: 'Solve all four archive stations together to unlock the final gallery code.',
+      prompt: 'Solve every archive station together to unlock the final gallery code in order.',
       code: '2654',
-      hint: 'Two 180° turns cancel out! Count the dots across all four rows of the triangle.',
+      hint: 'At 3:30 the hour hand sits halfway between 3 and 4! Mirror cipher swaps A↔Z, B↔Y, C↔X.',
       challenges: [
         {
           id: 'p5-logic',
           type: 'logic',
-          title: 'Compass Bearing',
-          prompt: 'Facing North, you turn 90° right, then 180°, then 180° again. Which direction are you facing?',
-          answer: 'EAST',
+          title: 'Clock Hand Angle',
+          prompt: 'At 3:00 on an analog clock, the angle between the hour and minute hands is 90°. What is the smaller angle (in degrees) between the two hands at 3:30?',
+          answer: '75',
+          acceptedAnswers: ['75°', '75 DEGREES'],
           rewardDigit: '2',
         },
         {
           id: 'p5-visual',
           type: 'visual',
-          title: 'Bookmark Triangle',
-          prompt: 'How many total dots form this 4-row triangular seal (1 + 2 + 3 + 4)?',
-          visual: { kind: 'dot-triangle', caption: '4-row triangular seal' },
-          answer: '10',
+          title: 'Triangular Extrapolation',
+          prompt: 'This 4-row triangular seal holds 10 dots (1+2+3+4). If you extend the exact same pattern to 8 rows, how many total dots will it have?',
+          visual: { kind: 'dot-triangle', caption: 'Extend 1+2+3+4 to 8 rows' },
+          answer: '36',
           rewardDigit: '6',
         },
         {
           id: 'p5-word',
           type: 'word',
-          title: 'Archive Unscramble',
-          prompt: 'Unscramble T · A · U · L · V to name the secure room that guards rare manuscripts.',
-          answer: 'VAULT',
+          title: 'Mirror Cipher (A↔Z)',
+          prompt: 'In an Atbash mirror cipher, A↔Z, B↔Y, C↔X, D↔W, E↔V, etc. Decode this 5-letter archive word: R · M · W · V · C',
+          answer: 'INDEX',
           rewardDigit: '5',
         },
         {
           id: 'p5-num',
           type: 'numerical',
-          title: 'Doubling Ledger',
-          prompt: 'What number comes next: 6, 12, 24, ?',
-          answer: '48',
+          title: 'Cubic Ledger',
+          prompt: 'Find the next number in the vault ledger: 0, 7, 26, 63, 124, ?',
+          answer: '215',
           rewardDigit: '4',
         },
       ],
@@ -794,3 +800,234 @@ export const DEFAULT_LAST_BELL_PACKS: LastBellPuzzlePack[] = [
     },
   },
 ];
+
+/**
+ * Pool of additional college-level Lock 2 puzzles used so every team always
+ * receives EXACTLY as many tasks as players on the team (1 task per player).
+ */
+export const EXTRA_LOCK2_CHALLENGES: LastBellMiniChallenge[] = [
+  {
+    id: 'ex-snail',
+    type: 'logic',
+    title: 'Night-Slip Climb',
+    prompt: 'A snail climbs 3 m up a 10 m wall every day and slips back 2 m every night. On which day number does it FIRST reach the top? (Number only)',
+    answer: '8',
+    acceptedAnswers: ['DAY 8'],
+    rewardDigit: '4',
+  },
+  {
+    id: 'ex-moss',
+    type: 'logic',
+    title: 'Doubling Pond',
+    prompt: 'A patch of moss doubles in size every day. On Day 24 it completely covers the pond. On which day number was the pond half covered?',
+    answer: '23',
+    acceptedAnswers: ['DAY 23'],
+    rewardDigit: '6',
+  },
+  {
+    id: 'ex-socks',
+    type: 'logic',
+    title: 'Dark Drawer Guarantee',
+    prompt: 'A pitch-black drawer holds 8 blue socks, 6 red socks, and 4 black socks. What is the MINIMUM number of socks to pull out to guarantee one matching pair?',
+    answer: '4',
+    rewardDigit: '1',
+  },
+  {
+    id: 'ex-series',
+    type: 'numerical',
+    title: 'Rising Offset Series',
+    prompt: 'Find the next number in the pattern: 3, 7, 16, 35, 74, ?',
+    answer: '153',
+    rewardDigit: '9',
+  },
+  {
+    id: 'ex-calendar',
+    type: 'logic',
+    title: '100-Day Shift',
+    prompt: 'If today is Wednesday, what day of the week will it be exactly 100 days from today?',
+    answer: 'FRIDAY',
+    rewardDigit: '3',
+  },
+  {
+    id: 'ex-odd-sum',
+    type: 'numerical',
+    title: 'Consecutive Odds',
+    prompt: 'Three consecutive odd integers add up to 75. What is the LARGEST of the three?',
+    answer: '27',
+    rewardDigit: '5',
+  },
+  {
+    id: 'ex-map',
+    type: 'word',
+    title: 'Campus Riddle',
+    prompt: 'I have cities but no houses, mountains but no trees, and water but no fish. What am I? (One word)',
+    answer: 'MAP',
+    acceptedAnswers: ['A MAP'],
+    rewardDigit: '0',
+  },
+  {
+    id: 'ex-cipher',
+    type: 'word',
+    title: 'Shift-1 Signal',
+    prompt: 'Every letter was shifted FORWARD by +1 (A→B, B→C, …, Z→A). Decode: D · J · Q · I · F · S',
+    answer: 'CIPHER',
+    rewardDigit: '7',
+  },
+  {
+    id: 'ex-age',
+    type: 'logic',
+    title: 'Age Snapshot',
+    prompt: 'Three years ago, Aarav was twice as old as Riya. Today, Aarav is 19. How old is Riya today? (Number only)',
+    answer: '11',
+    rewardDigit: '2',
+  },
+  {
+    id: 'ex-speed',
+    type: 'numerical',
+    title: 'Round-Trip Speed',
+    prompt: 'A cyclist rides 60 km uphill at 20 km/h and returns the same 60 km downhill at 30 km/h. What is the average speed (in km/h) for the entire round trip?',
+    answer: '24',
+    acceptedAnswers: ['24 KM/H'],
+    rewardDigit: '8',
+  },
+  {
+    id: 'ex-labyrinth',
+    type: 'word',
+    title: '9-Letter Maze',
+    prompt: 'Unscramble all 9 letters to name a confusing maze of twisting passages: H · T · N · I · R · Y · B · A · L',
+    answer: 'LABYRINTH',
+    rewardDigit: '3',
+  },
+  {
+    id: 'ex-triangle',
+    type: 'numerical',
+    title: 'Ratio Angles',
+    prompt: 'In a triangle, one angle is twice the smallest and the third is three times the smallest. What is the LARGEST angle in degrees?',
+    answer: '90',
+    acceptedAnswers: ['90°', '90 DEGREES'],
+    rewardDigit: '6',
+  },
+  {
+    id: 'ex-cube-none',
+    type: 'logic',
+    title: 'Hidden Cube',
+    prompt: 'A 3×3×3 wooden cube is painted purple on all 6 faces, then sliced into 27 small cubes. How many small cubes have ZERO painted faces?',
+    answer: '1',
+    rewardDigit: '5',
+  },
+  {
+    id: 'ex-cube-two',
+    type: 'logic',
+    title: 'Edge Cubes',
+    prompt: 'A 3×3×3 wooden cube is painted purple on all 6 faces, then sliced into 27 small cubes. How many small cubes have EXACTLY TWO painted faces?',
+    answer: '12',
+    rewardDigit: '4',
+  },
+  {
+    id: 'ex-compass',
+    type: 'word',
+    title: 'Reverse Shift (-1)',
+    prompt: 'Every letter was shifted BACK by −1 (B→A, …, A→Z). Decode by shifting forward +1: B · N · L · O · Z · R · R',
+    answer: 'COMPASS',
+    rewardDigit: '1',
+  },
+  {
+    id: 'ex-mersenne',
+    type: 'numerical',
+    title: 'Binary Jumps',
+    prompt: 'Find the next number in the sequence: 1, 3, 7, 15, 31, ?',
+    answer: '63',
+    rewardDigit: '9',
+  },
+];
+
+/**
+ * Builds EXACTLY `memberCount` Lock 2 challenges for a team.
+ * - Starts with the active pack's 4 core challenges (if memberCount >= 4, uses all 4 then adds extras).
+ * - If `customWords` are selected in the event's Custom Word Folders, weaves scrambled
+ *   custom-word puzzles in so the event's custom vocabulary shows up directly in Lock 2.
+ * - Always returns a list of length `Math.max(1, memberCount)` with a matching reward code.
+ */
+export function buildTeamLock2Challenges(
+  pack: LastBellPuzzlePack,
+  memberCount: number,
+  customWords: string[] = [],
+  seedOffset = 0
+): { challenges: LastBellMiniChallenge[]; code: string } {
+  const targetCount = Math.max(1, memberCount);
+  const eligibleWords = customWords
+    .map((w) => w.trim())
+    .filter((w) => w.replace(/[^A-Za-z0-9]/g, '').length >= 3 && w.replace(/[^A-Za-z0-9]/g, '').length <= 16);
+
+  // Rotate other packs' challenges too so larger teams get maximum variety without repeats
+  const otherPackChallenges = DEFAULT_LAST_BELL_PACKS
+    .filter((p) => p.id !== pack.id)
+    .flatMap((p) => p.lock2.challenges);
+
+  const core = [...pack.lock2.challenges];
+  const extrasPool = [...EXTRA_LOCK2_CHALLENGES, ...otherPackChallenges];
+  const rotatedExtras = extrasPool.length > 0
+    ? extrasPool.map((_, i) => extrasPool[(i + seedOffset * 3) % extrasPool.length])
+    : [];
+
+  const chosen: LastBellMiniChallenge[] = [];
+  const usedIds = new Set<string>();
+
+  // Reserve slots for custom word puzzles when folders are active
+  const customSlotCount = Math.min(eligibleWords.length, targetCount >= 2 ? Math.max(1, Math.floor(targetCount / 3)) : 0);
+
+  // Fill non-custom slots from core first, then rotated extras
+  const nonCustomTarget = targetCount - customSlotCount;
+  for (let i = 0; i < core.length && chosen.length < nonCustomTarget; i++) {
+    const ch = core[i];
+    if (!usedIds.has(ch.id)) {
+      chosen.push({ ...ch });
+      usedIds.add(ch.id);
+    }
+  }
+  for (let i = 0; i < rotatedExtras.length && chosen.length < nonCustomTarget; i++) {
+    const ch = rotatedExtras[i];
+    if (!usedIds.has(ch.id)) {
+      chosen.push({ ...ch });
+      usedIds.add(ch.id);
+    }
+  }
+  // Absolute fallback if a team is somehow larger than the entire pool (~40+ people!)
+  let dupIdx = 1;
+  while (chosen.length < nonCustomTarget) {
+    const base = rotatedExtras[(dupIdx - 1) % rotatedExtras.length] ?? core[0];
+    chosen.push({
+      ...base,
+      id: `${base.id}_extra_${dupIdx}`,
+      title: `${base.title} #${dupIdx + 1}`,
+      rewardDigit: String((dupIdx * 3 + seedOffset) % 10),
+    });
+    dupIdx++;
+  }
+
+  // Add custom word folder scramble challenges
+  for (let i = 0; i < customSlotCount; i++) {
+    const word = eligibleWords[(i + seedOffset * 2) % eligibleWords.length];
+    const cleanAlpha = word.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const scrambled = scrambleWord(cleanAlpha, seedOffset + i + 1);
+    const digit = String((cleanAlpha.length * 3 + i + seedOffset + 7) % 10);
+    chosen.push({
+      id: `cw_${seedOffset}_${i}_${cleanAlpha.slice(0, 6)}`,
+      type: 'word',
+      title: `Event Word #${i + 1}`,
+      prompt: `Unscramble this event word (${cleanAlpha.length} letters): ${scrambled}`,
+      answer: cleanAlpha,
+      acceptedAnswers: [word.toUpperCase()],
+      rewardDigit: digit,
+    });
+  }
+
+  // Ensure every single reward digit is valid '0'..'9'
+  const finalChallenges = chosen.slice(0, targetCount).map((ch, idx) => ({
+    ...ch,
+    rewardDigit: /^\d$/.test(ch.rewardDigit) ? ch.rewardDigit : String((idx + 3 + seedOffset) % 10),
+  }));
+  const code = finalChallenges.map((c) => c.rewardDigit).join('');
+  return { challenges: finalChallenges, code };
+}
+

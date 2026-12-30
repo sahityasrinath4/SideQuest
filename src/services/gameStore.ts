@@ -2,6 +2,7 @@ import { BUILT_IN_TEMPLATES } from '../data/eventTemplates';
 import { getQuestModule } from '../engine/registry';
 import { DEFAULT_SCORING_SETTINGS, assignStandardisedXp } from '../engine/scoring';
 import type {
+  CustomWordFolder,
   EventTemplate,
   Player,
   QuestConfig,
@@ -19,6 +20,7 @@ import { getSupabaseClient, isSupabaseConfigured, supabaseProjectHost } from './
 const STORAGE_ROOM_PREFIX = 'sidequest_room_';
 const STORAGE_LAST_CODE = 'sidequest_last_room_code';
 const STORAGE_TEMPLATES_KEY = 'sidequest_event_templates';
+const STORAGE_WORD_FOLDERS_KEY = 'sidequest_word_folders';
 const STORAGE_PLAYER_SESSION = 'sidequest_player_session';
 
 const DEFAULT_TEAM_PRESETS: Array<{ name: string; color: string; symbol: string }> = [
@@ -123,6 +125,66 @@ export function deleteEventTemplate(templateId: string): EventTemplate[] {
     // ignore
   }
   return next;
+}
+
+// =========================================================================
+// Custom Word Folders Persistence
+// =========================================================================
+export function loadWordFolders(): CustomWordFolder[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_WORD_FOLDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (f): f is CustomWordFolder =>
+        Boolean(f) &&
+        typeof f === 'object' &&
+        typeof (f as CustomWordFolder).id === 'string' &&
+        typeof (f as CustomWordFolder).name === 'string' &&
+        Array.isArray((f as CustomWordFolder).words)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveWordFolders(folders: CustomWordFolder[]): CustomWordFolder[] {
+  try {
+    localStorage.setItem(STORAGE_WORD_FOLDERS_KEY, JSON.stringify(folders));
+  } catch {
+    // ignore storage quota errors
+  }
+  return folders;
+}
+
+export function upsertWordFolder(folder: CustomWordFolder): CustomWordFolder[] {
+  const existing = loadWordFolders();
+  const stamped: CustomWordFolder = { ...folder, updatedAt: Date.now() };
+  const next = existing.some((f) => f.id === folder.id)
+    ? existing.map((f) => (f.id === folder.id ? stamped : f))
+    : [...existing, stamped];
+  return saveWordFolders(next);
+}
+
+export function deleteWordFolder(folderId: string): CustomWordFolder[] {
+  const existing = loadWordFolders();
+  const next = existing.filter((f) => f.id !== folderId);
+  return saveWordFolders(next);
+}
+
+export function setRoomActiveWordFolders(
+  room: RoomState,
+  allFolders: CustomWordFolder[],
+  activeFolderIds: string[]
+): RoomState {
+  const idSet = new Set(activeFolderIds);
+  const cleanIds = allFolders.filter((f) => idSet.has(f.id)).map((f) => f.id);
+  return persistAndBroadcastRoom({
+    ...room,
+    wordFolders: allFolders,
+    activeWordFolderIds: cleanIds,
+  });
 }
 
 // =========================================================================

@@ -8,6 +8,8 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FolderOpen,
+  FolderPlus,
   GripVertical,
   Lock,
   Pause,
@@ -20,6 +22,7 @@ import {
   Trophy,
   Unlock,
   Users,
+  X,
 } from 'lucide-react';
 import { SidequestLogo } from '../components/SidequestLogo';
 import { CountdownTimer, QrCodeDisplay, SoundToggle } from '../components/SharedUI';
@@ -28,6 +31,7 @@ import { computeLeaderboard, exportResultsToCsv, getRankXpTable } from '../engin
 import { sound } from '../engine/sound';
 import {
   ALL_QUEST_CATEGORIES,
+  type CustomWordFolder,
   type EventTemplate,
   type QuestCategory,
   type RoomState,
@@ -42,6 +46,7 @@ import { getAllLastBellPacks } from '../quests/the-last-bell';
 import { DEFAULT_FIT_CHALLENGES, FIT_CATEGORIES, type FitChallenge } from '../data/fitContent';
 import { DEFAULT_CHAOS_TASKS } from '../data/chaosContent';
 import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS } from '../data/badIdeasContent';
+import { getActiveEventWords, getActiveWordFolders, parseWordList } from '../data/wordFolders';
 import {
   type PicturePerfectDifficulty,
   type PicturePerfectSet,
@@ -55,11 +60,14 @@ import {
   applyDataDiff,
   completeActiveQuest,
   deleteEventTemplate,
+  deleteWordFolder,
   fetchRoomFromSupabase,
+  generateId,
   getNextScheduledQuest,
   launchActiveQuest,
   loadEventTemplates,
   loadRoom,
+  loadWordFolders,
   movePlayerToTeam,
   persistAndBroadcastRoom,
   prepareQuestIntro,
@@ -70,6 +78,7 @@ import {
   reverseXpTransaction,
   saveEventTemplate,
   setActiveQuestPhase,
+  setRoomActiveWordFolders,
   setRoomStage,
   skipQuestInLineup,
   subscribeToPlayerActions,
@@ -79,6 +88,7 @@ import {
   updateLineupItem,
   updateScoringSettings,
   updateTeam,
+  upsertWordFolder,
   validateTeamsForQuest,
 } from '../services/gameStore';
 import { getSupabaseClient, isSupabaseConfigured, verifyHostAdmin } from '../services/supabaseClient';
@@ -88,7 +98,7 @@ interface HostConsolePageProps {
   navigate: (hash: string) => void;
 }
 
-type HostTab = 'control' | 'lobby' | 'lineup' | 'library' | 'ledger';
+type HostTab = 'control' | 'lobby' | 'lineup' | 'words' | 'library' | 'ledger';
 
 const TEAM_COLORS = ['#F8DCD6', '#DCEAF9', '#FAF0B8', '#E6DBFA', '#D9ED9D', '#EAAE71'];
 
@@ -96,6 +106,12 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
   const [room, setRoom] = useState<RoomState | null>(() => loadRoom(roomCode));
   const [tab, setTab] = useState<HostTab>('control');
   const [templates, setTemplates] = useState<EventTemplate[]>(() => loadEventTemplates());
+  const [wordFolders, setWordFolders] = useState<CustomWordFolder[]>(() => loadWordFolders());
+  const [newFolderName, setNewFolderName] = useState('');
+  const [newFolderDesc, setNewFolderDesc] = useState('');
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [bulkWordsInput, setBulkWordsInput] = useState('');
+  const [renameFolderInput, setRenameFolderInput] = useState('');
   const [newTeamName, setNewTeamName] = useState('');
   const [catFilter, setCatFilter] = useState<QuestCategory | 'All'>('All');
   const [dragIdx, setDragIdx] = useState<number | null>(null);
@@ -662,7 +678,7 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               className="sq-btn bg-[#DCEAF9] px-3 py-1.5 text-xs"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Common Display
+              Projector
             </a>
             <a
               href={`#/play/${room.code}`}
@@ -671,7 +687,7 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               className="sq-btn bg-[#E6DBFA] px-3 py-1.5 text-xs"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Player Tab
+              Join View
             </a>
             <button
               type="button"
@@ -679,7 +695,7 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               className="sq-btn bg-white px-3 py-1.5 text-xs"
             >
               <Download className="w-3.5 h-3.5" />
-              Export CSV
+              CSV
             </button>
           </div>
         </div>
@@ -687,11 +703,12 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
         {/* Navigation Tabs */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto pb-2.5">
           {([
-            ['control', 'Live Control'],
-            ['lobby', `Lobby & Teams (${room.players.length})`],
-            ['lineup', `Event Lineup (${room.lineup.filter((i) => i.status !== 'skipped').length})`],
-            ['library', 'Quest Library & Content'],
-            ['ledger', 'XP Ledger'],
+            ['control', 'Live'],
+            ['lobby', `Teams (${room.players.length})`],
+            ['lineup', `Lineup (${room.lineup.filter((i) => i.status !== 'skipped').length})`],
+            ['words', `Words (${(room.activeWordFolderIds ?? []).length})`],
+            ['library', 'Quests'],
+            ['ledger', 'Scores'],
           ] as Array<[HostTab, string]>).map(([id, label]) => (
             <button
               key={id}
@@ -776,6 +793,62 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                 </button>
               </div>
             </div>
+
+            {/* Quick Event Summary Strip */}
+            {(room.stage === 'lobby' || room.stage === 'leaderboard' || room.stage === 'quest_intro') && (() => {
+              const activeFolders = getActiveWordFolders(room);
+              const activeWordsCount = getActiveEventWords(room).length;
+              const teamCheck = validateTeamsForQuest(room, MIN_TEAM_SIZE);
+              return (
+                <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setTab('lobby')}
+                    className={`sq-card-sm p-3.5 text-left cursor-pointer hover:-translate-y-0.5 transition-transform ${
+                      teamCheck.ok ? 'bg-[#D9ED9D]/45' : 'bg-[#FAF0B8]/60'
+                    }`}
+                  >
+                    <div className="font-bold uppercase tracking-wider text-[#282339]/65">1. Teams</div>
+                    <div className="font-display font-extrabold text-base">
+                      {room.players.length} players · {room.teams.length} teams
+                    </div>
+                    <div className="text-[11px] font-bold text-[#282339]/75">
+                      {teamCheck.ok ? 'Ready to start ✓' : `Need ${MIN_TEAM_SIZE}+ per team`}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('words')}
+                    className="sq-card-sm p-3.5 text-left bg-[#E6DBFA]/45 cursor-pointer hover:-translate-y-0.5 transition-transform"
+                  >
+                    <div className="font-bold uppercase tracking-wider text-[#282339]/65">2. Custom Word Folders</div>
+                    <div className="font-display font-extrabold text-base">
+                      {activeFolders.length > 0 ? `${activeFolders.length} active (${activeWordsCount} words)` : 'Default words only'}
+                    </div>
+                    <div className="text-[11px] font-bold text-[#7655B5] truncate">
+                      {activeFolders.length > 0
+                        ? activeFolders.map((f) => f.name).join(', ')
+                        : 'Click to pick custom folders →'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTab('lineup')}
+                    className="sq-card-sm p-3.5 text-left bg-[#DCEAF9]/55 cursor-pointer hover:-translate-y-0.5 transition-transform"
+                  >
+                    <div className="font-bold uppercase tracking-wider text-[#282339]/65">3. Next Quest</div>
+                    <div className="font-display font-extrabold text-base truncate">
+                      {nextScheduled ? getQuestModule(nextScheduled.questId)?.name : 'All quests done!'}
+                    </div>
+                    <div className="text-[11px] font-bold text-[#282339]/75">
+                      {room.lineup.filter((i) => i.status === 'scheduled').length} remaining in lineup
+                    </div>
+                  </button>
+                </div>
+              );
+            })()}
 
             {/* Quest Intro Controls */}
             {room.stage === 'quest_intro' && activeMod && activeItem && (() => {
@@ -1199,6 +1272,14 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                     <strong className="font-mono">{estimatedTotalMin} min</strong>
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('words')}
+                  className="sq-btn bg-[#E6DBFA] px-3 py-1.5 text-xs"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Word Folders ({(room.activeWordFolderIds ?? []).length} active)
+                </button>
               </div>
 
               <div className="space-y-3">
@@ -1499,6 +1580,321 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
             </div>
           </div>
         )}
+
+        {/* ================= TAB: CUSTOM WORD FOLDERS ================= */}
+        {tab === 'words' && (() => {
+          const allKnownFolders: CustomWordFolder[] = (() => {
+            const byId = new Map<string, CustomWordFolder>();
+            for (const f of room.wordFolders ?? []) byId.set(f.id, f);
+            for (const f of wordFolders) byId.set(f.id, f);
+            return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+          })();
+          const activeIdSet = new Set(room.activeWordFolderIds ?? []);
+          const selectedFolder =
+            allKnownFolders.find((f) => f.id === selectedFolderId) ?? allKnownFolders[0] ?? null;
+          const activeWordTotal = getActiveEventWords({
+            wordFolders: allKnownFolders,
+            activeWordFolderIds: Array.from(activeIdSet),
+          }).length;
+
+          const syncFoldersToRoom = (nextFolders: CustomWordFolder[], nextActiveIds: string[]) => {
+            setWordFolders(nextFolders);
+            setRoom(setRoomActiveWordFolders(room, nextFolders, nextActiveIds));
+          };
+
+          const handleCreateFolder = () => {
+            const name = newFolderName.trim();
+            if (!name) return;
+            const created: CustomWordFolder = {
+              id: generateId('wf'),
+              name,
+              description: newFolderDesc.trim() || undefined,
+              words: [],
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+            };
+            const next = upsertWordFolder(created);
+            setNewFolderName('');
+            setNewFolderDesc('');
+            setSelectedFolderId(created.id);
+            setRenameFolderInput(created.name);
+            // Auto-select newly created folder for this event
+            syncFoldersToRoom(next, [...Array.from(activeIdSet), created.id]);
+            showToast(`Created folder "${created.name}" and activated it for this event.`);
+          };
+
+          const handleToggleFolderForEvent = (folderId: string) => {
+            const nextActive = new Set(activeIdSet);
+            if (nextActive.has(folderId)) nextActive.delete(folderId);
+            else nextActive.add(folderId);
+            syncFoldersToRoom(allKnownFolders, Array.from(nextActive));
+          };
+
+          const handleAddWordsToSelected = () => {
+            if (!selectedFolder) return;
+            const parsed = parseWordList(bulkWordsInput);
+            if (parsed.length === 0) return;
+            const existingKeys = new Set(selectedFolder.words.map((w) => w.toLowerCase()));
+            const added = parsed.filter((w) => !existingKeys.has(w.toLowerCase()));
+            const updated: CustomWordFolder = {
+              ...selectedFolder,
+              words: [...selectedFolder.words, ...added],
+              updatedAt: Date.now(),
+            };
+            const next = upsertWordFolder(updated);
+            setBulkWordsInput('');
+            syncFoldersToRoom(next, Array.from(activeIdSet));
+            showToast(`Added ${added.length} word${added.length === 1 ? '' : 's'} to "${updated.name}".`);
+          };
+
+          const handleRemoveWord = (wordToRemove: string) => {
+            if (!selectedFolder) return;
+            const updated: CustomWordFolder = {
+              ...selectedFolder,
+              words: selectedFolder.words.filter((w) => w !== wordToRemove),
+              updatedAt: Date.now(),
+            };
+            const next = upsertWordFolder(updated);
+            syncFoldersToRoom(next, Array.from(activeIdSet));
+          };
+
+          const handleRenameSelected = () => {
+            if (!selectedFolder || !renameFolderInput.trim()) return;
+            const updated: CustomWordFolder = {
+              ...selectedFolder,
+              name: renameFolderInput.trim(),
+              updatedAt: Date.now(),
+            };
+            const next = upsertWordFolder(updated);
+            syncFoldersToRoom(next, Array.from(activeIdSet));
+            showToast(`Renamed folder to "${updated.name}".`);
+          };
+
+          const handleDeleteFolder = (folderId: string) => {
+            const target = allKnownFolders.find((f) => f.id === folderId);
+            const next = deleteWordFolder(folderId);
+            const nextActive = Array.from(activeIdSet).filter((id) => id !== folderId);
+            syncFoldersToRoom(next, nextActive);
+            if (selectedFolderId === folderId) setSelectedFolderId(null);
+            if (target) showToast(`Deleted folder "${target.name}".`);
+          };
+
+          return (
+            <div className="space-y-5">
+              <div className="sq-card p-5 bg-[#E6DBFA]/40 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 max-w-2xl">
+                  <h2 className="font-display font-extrabold text-2xl">Custom Word Folders</h2>
+                  <p className="text-xs font-medium text-[#282339]/80">
+                    Organize your custom words into folders, then check <strong>one or more folders</strong> to use for this event.
+                    Active words automatically appear in <strong>Find Your Fit</strong> (as creative prompts),{' '}
+                    <strong>Bad Ideas Inc.</strong> (as products to pitch), and <strong>The Last Bell</strong> (as Lock 2 word puzzles).
+                  </p>
+                </div>
+                <div className="px-4 py-2.5 rounded-xl border-2 border-[#282339] bg-white text-center shrink-0">
+                  <div className="font-mono font-extrabold text-xl text-[#7655B5]">{activeIdSet.size}</div>
+                  <div className="text-[11px] font-bold text-[#282339]/70">
+                    Active Folder{activeIdSet.size === 1 ? '' : 's'} · {activeWordTotal} words
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid lg:grid-cols-3 gap-5">
+                {/* Left Column: Create + Select Active Folders */}
+                <div className="space-y-4">
+                  <div className="sq-card p-4 space-y-2.5 bg-white">
+                    <h3 className="font-display font-extrabold text-base flex items-center gap-1.5">
+                      <FolderPlus className="w-4 h-4 text-[#7655B5]" /> Create New Folder
+                    </h3>
+                    <input
+                      type="text"
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreateFolder();
+                      }}
+                      placeholder="Folder name (e.g. Tech Fest, Inside Jokes)"
+                      className="sq-input text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={newFolderDesc}
+                      onChange={(e) => setNewFolderDesc(e.target.value)}
+                      placeholder="Short note (optional)"
+                      className="sq-input text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCreateFolder}
+                      disabled={!newFolderName.trim()}
+                      className="sq-btn w-full bg-[#7655B5] text-white py-2 text-sm disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" /> Create Folder
+                    </button>
+                  </div>
+
+                  <div className="sq-card p-4 space-y-2.5 bg-white">
+                    <h3 className="font-display font-extrabold text-base">
+                      Folders for This Event ({allKnownFolders.length})
+                    </h3>
+                    {allKnownFolders.length === 0 ? (
+                      <p className="text-xs text-[#282339]/65">
+                        No folders yet. Create your first folder above to add custom event words.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {allKnownFolders.map((folder) => {
+                          const isChecked = activeIdSet.has(folder.id);
+                          const isSelected = selectedFolder?.id === folder.id;
+                          return (
+                            <div
+                              key={folder.id}
+                              onClick={() => {
+                                setSelectedFolderId(folder.id);
+                                setRenameFolderInput(folder.name);
+                              }}
+                              className={`p-3 rounded-xl border-2 cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'border-[#282339] bg-[#FAF0B8]/55'
+                                  : isChecked
+                                    ? 'border-[#282339] bg-[#D9ED9D]/40'
+                                    : 'border-[#282339]/25 bg-[#F3F1F7]/50 hover:border-[#282339]/60'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <label
+                                  className="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleToggleFolderForEvent(folder.id)}
+                                    className="mt-1 w-4 h-4 accent-[#7655B5] shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="font-display font-extrabold text-sm truncate">
+                                      {folder.name}
+                                    </div>
+                                    <div className="text-[11px] font-bold text-[#282339]/70">
+                                      {folder.words.length} word{folder.words.length === 1 ? '' : 's'}
+                                      {isChecked ? ' · Active ✓' : ''}
+                                    </div>
+                                  </div>
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteFolder(folder.id);
+                                  }}
+                                  className="p-1 rounded hover:bg-[#F8DCD6] cursor-pointer"
+                                  aria-label={`Delete ${folder.name}`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 text-[#B42318]" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Column: Edit Selected Folder Words */}
+                <div className="lg:col-span-2 sq-card p-5 bg-white space-y-4">
+                  {!selectedFolder ? (
+                    <div className="py-12 text-center space-y-2 text-[#282339]/65">
+                      <FolderOpen className="w-10 h-10 mx-auto text-[#7655B5]/60" />
+                      <p className="font-display font-bold text-lg">Create or pick a folder</p>
+                      <p className="text-xs">
+                        Paste words separated by commas or new lines. You can combine multiple folders for one event!
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#282339]/10 pb-3">
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={renameFolderInput || selectedFolder.name}
+                            onChange={(e) => setRenameFolderInput(e.target.value)}
+                            className="sq-input text-base font-display font-extrabold max-w-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleRenameSelected}
+                            className="sq-btn bg-white px-3 py-1.5 text-xs"
+                          >
+                            Rename
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFolderForEvent(selectedFolder.id)}
+                          className={`sq-btn px-3.5 py-1.5 text-xs ${
+                            activeIdSet.has(selectedFolder.id) ? 'bg-[#D9ED9D]' : 'bg-[#F3F1F7]'
+                          }`}
+                        >
+                          {activeIdSet.has(selectedFolder.id) ? '✓ Active for This Event' : 'Activate for This Event'}
+                        </button>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="block text-xs font-bold uppercase tracking-wider text-[#7655B5]">
+                          Add Words (comma or new-line separated)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={bulkWordsInput}
+                          onChange={(e) => setBulkWordsInput(e.target.value)}
+                          placeholder="e.g. Hologram, Canteen Coffee, Drone Taxi, Midnight Quiz..."
+                          className="sq-input text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddWordsToSelected}
+                          disabled={!bulkWordsInput.trim()}
+                          className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-xs disabled:opacity-50"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add Words to “{selectedFolder.name}”
+                        </button>
+                      </div>
+
+                      <div className="space-y-2 pt-2">
+                        <div className="text-xs font-bold uppercase tracking-wider text-[#282339]/65">
+                          Words in this folder ({selectedFolder.words.length})
+                        </div>
+                        {selectedFolder.words.length === 0 ? (
+                          <p className="text-xs text-[#282339]/60">No words added yet.</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-2 max-h-[300px] overflow-y-auto p-1">
+                            {selectedFolder.words.map((word) => (
+                              <span
+                                key={word}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border-2 border-[#282339] bg-[#F3F1F7] text-xs font-bold"
+                              >
+                                {word}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveWord(word)}
+                                  className="hover:text-[#B42318] cursor-pointer"
+                                  aria-label={`Remove ${word}`}
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ================= TAB 4: QUEST LIBRARY & CONTENT ================= */}
         {tab === 'library' && (
@@ -1958,16 +2354,25 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               })()}
 
               {bankQuestId === 'colour-chaos' && (
-                <div className="space-y-2">
-                  <p className="text-xs font-mono text-[#282339]/65">{DEFAULT_CHAOS_TASKS.length} coordination tasks</p>
-                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#DCEAF9]/45 text-xs space-y-1">
+                    <div className="font-display font-extrabold text-sm">
+                      Captain + Builders 4×4 Grid Mode
+                    </div>
+                    <p className="text-[#282339]/80">
+                      Each round picks <strong>1 Captain per team</strong> (only they see the team’s unique 4×4 target pattern) and gives the other{' '}
+                      <strong>x − 1 players</strong> one colour each. Fastest finisher scores highest XP, the slowest finisher gets <strong>0 XP</strong>, and incomplete teams get <strong>0 XP</strong>.
+                    </p>
+                  </div>
+                  <p className="text-xs font-mono text-[#282339]/65">{DEFAULT_CHAOS_TASKS.length} archived reference prompts</p>
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
                     {DEFAULT_CHAOS_TASKS.map((t, i) => (
-                      <div key={t.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-[#DCEAF9]/35 space-y-1 text-xs">
+                      <div key={t.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-[#DCEAF9]/25 space-y-1 text-xs">
                         <div className="flex items-center justify-between font-bold text-[#7655B5]">
                           <span>#{i + 1} {t.title}</span>
                           <span className="uppercase font-mono text-[10px]">{t.type}</span>
                         </div>
-                        <p className="text-[#282339]/85">{t.instruction}</p>
+                        <p className="text-[#282339]/80">{t.instruction}</p>
                       </div>
                     ))}
                   </div>

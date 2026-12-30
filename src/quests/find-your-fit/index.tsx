@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, SkipForward, Sparkles, Lock, Play, Award, X, Users } from 'lucide-react';
 import { DEFAULT_FIT_CHALLENGES, FIT_CATEGORIES, type FitChallenge } from '../../data/fitContent';
+import { getActiveWordFolders } from '../../data/wordFolders';
 import { computeCompetitionRanks } from '../../engine/scoring';
-import type { QuestContextProps, QuestModule } from '../../engine/types';
+import type { QuestContextProps, QuestModule, RoomState } from '../../engine/types';
 import { ProgressBar, formatElapsed } from '../../components/SharedUI';
 import { sound } from '../../engine/sound';
 
@@ -16,6 +17,7 @@ interface FitSubmission {
 
 interface FitState {
   categories: string[];
+  categoriesByTeam?: Record<string, string[]>; // teamId -> exactly (teamSize + 1) categories
   selections: Record<string, string>; // playerId -> category
   lockedSelections: boolean;
   skipUsedByTeam: Record<string, boolean>;
@@ -25,16 +27,35 @@ interface FitState {
   challengePhaseStartedAt: number | null;
 }
 
-function getAllChallenges(roomCustom: unknown): FitChallenge[] {
+function getAllChallenges(room: RoomState): FitChallenge[] {
+  const roomCustom = room.customContent['find-your-fit'];
   const custom = Array.isArray((roomCustom as { challenges?: FitChallenge[] })?.challenges)
     ? ((roomCustom as { challenges: FitChallenge[] }).challenges)
     : [];
-  return [...DEFAULT_FIT_CHALLENGES, ...custom];
+  const folderChallenges: FitChallenge[] = [];
+  for (const folder of getActiveWordFolders(room)) {
+    folder.words.forEach((word, idx) => {
+      folderChallenges.push({
+        id: `wf_${folder.id}_${idx}`,
+        category: folder.name,
+        type: 'creative',
+        prompt: `In one sharp sentence, pitch or explain "${word}" so anyone in the room gets it.`,
+        correctAnswer: 'Host Approval',
+      });
+    });
+  }
+  return [...DEFAULT_FIT_CHALLENGES, ...custom, ...folderChallenges];
 }
 
-function getCategories(roomCustom: unknown): string[] {
-  const all = getAllChallenges(roomCustom);
+function getCategories(room: RoomState): string[] {
+  const all = getAllChallenges(room);
   return Array.from(new Set([...FIT_CATEGORIES, ...all.map((c) => c.category)]));
+}
+
+function getTeamCategoryPool(state: FitState, teamId: string, fallbackAll: string[]): string[] {
+  const scoped = state.categoriesByTeam?.[teamId];
+  if (Array.isArray(scoped) && scoped.length > 0) return scoped;
+  return fallbackAll;
 }
 
 function pickChallenge(
@@ -87,7 +108,7 @@ const FitHostView: React.FC<QuestContextProps> = ({
   completeQuest,
 }) => {
   const state = questState.data as unknown as FitState;
-  const allChallenges = useMemo(() => getAllChallenges(room.customContent['find-your-fit']), [room.customContent]);
+  const allChallenges = useMemo(() => getAllChallenges(room), [room]);
   const selectSec = Number(lineupItem.config.timeLimits?.select ?? 60);
   const challengeSec = Number(lineupItem.config.timeLimits?.challenge ?? 90);
 
@@ -101,17 +122,18 @@ const FitHostView: React.FC<QuestContextProps> = ({
       const s = prev as unknown as FitState;
       const selections = { ...s.selections };
       const assignedChallenges = { ...s.assignedChallenges };
-      const cats = getCategories(room.customContent['find-your-fit']);
+      const allCats = getCategories(room);
 
-      // Ensure every player has a unique category within their team
+      // Ensure every player has a unique category from their team's (x + 1) pool
       for (const team of room.teams) {
         const members = room.players.filter((p) => p.teamId === team.id);
+        const teamCats = getTeamCategoryPool(s, team.id, allCats);
         const used = new Set<string>(
           members.map((m) => selections[m.id]).filter(Boolean)
         );
         for (const m of members) {
           if (!selections[m.id]) {
-            const free = cats.find((c) => !used.has(c)) ?? cats[0];
+            const free = teamCats.find((c) => !used.has(c)) ?? allCats.find((c) => !used.has(c)) ?? allCats[0];
             selections[m.id] = free;
             used.add(free);
           }
@@ -139,17 +161,18 @@ const FitHostView: React.FC<QuestContextProps> = ({
   };
 
   const simulateCategoryPicks = () => {
-    const cats = getCategories(room.customContent['find-your-fit']);
+    const allCats = getCategories(room);
     updateQuestData((prev) => {
       const s = prev as unknown as FitState;
       const next = { ...s.selections };
       for (const team of room.teams) {
         const members = room.players.filter((p) => p.teamId === team.id);
+        const teamCats = getTeamCategoryPool(s, team.id, allCats);
         const used = new Set<string>(members.map((m) => next[m.id]).filter(Boolean));
-        const shuffled = [...cats].sort(() => Math.random() - 0.5);
+        const shuffled = [...teamCats].sort(() => Math.random() - 0.5);
         for (const m of members) {
           if (!next[m.id]) {
-            const pick = shuffled.find((c) => !used.has(c)) ?? cats[0];
+            const pick = shuffled.find((c) => !used.has(c)) ?? teamCats[0] ?? allCats[0];
             next[m.id] = pick;
             used.add(pick);
           }
@@ -226,11 +249,18 @@ const FitHostView: React.FC<QuestContextProps> = ({
                 className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-sm"
               >
                 <Award className="w-4 h-4" />
-                Finalize & Reveal Results
+                {pendingCreative.length > 0
+                  ? `Finalize (${pendingCreative.length} ungraded)`
+                  : 'Finalize & Reveal Results'}
               </button>
             </>
           )}
         </div>
+      </div>
+
+      {/* Creative grading note */}
+      <div className="p-3 rounded-xl border-2 border-[#282339]/25 bg-[#FAF0B8]/45 text-xs font-medium text-[#282339]/85">
+        <strong>How scoring works:</strong> Trivia/logic/word answers auto-grade. Creative prompts (e.g. Zombie Apocalypse, Exam Room) appear below for you to <strong>Approve</strong> (1 point) or <strong>Reject</strong> (0 points). Teams are ranked by % of correct answers, with completion time breaking ties. Each team of <em>x</em> players sees <strong>x + 1 categories</strong>.
       </div>
 
       {/* Team Progress Grid */}
@@ -329,13 +359,17 @@ const FitPlayerView: React.FC<QuestContextProps> = ({
   updateQuestData,
 }) => {
   const state = questState.data as unknown as FitState;
-  const allChallenges = useMemo(() => getAllChallenges(room.customContent['find-your-fit']), [room.customContent]);
-  const categories = useMemo(() => getCategories(room.customContent['find-your-fit']), [room.customContent]);
+  const allChallenges = useMemo(() => getAllChallenges(room), [room]);
+  const allCategories = useMemo(() => getCategories(room), [room]);
   const [answerInput, setAnswerInput] = useState('');
   const [memoryVisible, setMemoryVisible] = useState(true);
 
   const playerId = currentPlayer?.id ?? '';
   const teamId = currentPlayer?.teamId ?? '';
+  const categories = useMemo(
+    () => getTeamCategoryPool(state, teamId, allCategories),
+    [state, teamId, allCategories]
+  );
   const myCategory = state.selections[playerId];
   const teammates = room.players.filter((p) => p.teamId === teamId && p.id !== playerId);
   const takenByTeammates = new Map<string, string>();
@@ -701,16 +735,30 @@ export const findYourFitModule: QuestModule = {
     { id: 'select', label: 'Category Selection' },
     { id: 'challenge', label: 'Individual Challenges' },
   ],
-  createInitialState: (room) => ({
-    categories: getCategories(room.customContent['find-your-fit']),
-    selections: {},
-    lockedSelections: false,
-    skipUsedByTeam: {},
-    assignedChallenges: {},
-    submissions: {},
-    teamCompletedAt: {},
-    challengePhaseStartedAt: null,
-  }),
+  createInitialState: (room) => {
+    const allCats = getCategories(room);
+    const activeFolderNames = new Set(getActiveWordFolders(room).map((f) => f.name));
+    const categoriesByTeam: Record<string, string[]> = {};
+    for (const team of room.teams) {
+      const teamSize = Math.max(1, room.players.filter((p) => p.teamId === team.id).length);
+      const targetCount = Math.min(allCats.length, teamSize + 1);
+      // Prioritize active custom word folder categories so selected folders always appear
+      const folderCats = allCats.filter((c) => activeFolderNames.has(c));
+      const otherCats = allCats.filter((c) => !activeFolderNames.has(c)).sort(() => Math.random() - 0.5);
+      categoriesByTeam[team.id] = [...folderCats, ...otherCats].slice(0, targetCount);
+    }
+    return {
+      categories: allCats,
+      categoriesByTeam,
+      selections: {},
+      lockedSelections: false,
+      skipUsedByTeam: {},
+      assignedChallenges: {},
+      submissions: {},
+      teamCompletedAt: {},
+      challengePhaseStartedAt: null,
+    };
+  },
   HostView: FitHostView,
   PlayerView: FitPlayerView,
   DisplayView: FitDisplayView,

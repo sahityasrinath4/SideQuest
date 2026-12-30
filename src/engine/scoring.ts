@@ -49,7 +49,7 @@ export function assignStandardisedXp(
     }
     const avgXp = Math.round((sumXp / tied.length) * 10) / 10;
     for (const row of tied) {
-      results.push({ ...row, awardedXp: avgXp });
+      results.push({ ...row, awardedXp: typeof row.explicitXp === 'number' ? row.explicitXp : avgXp });
     }
   }
   return results;
