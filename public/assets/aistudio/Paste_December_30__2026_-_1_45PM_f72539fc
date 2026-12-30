@@ -1,0 +1,1168 @@
+Build a complete, production-ready, real-time multiplayer
+game show web application called SIDEQUEST.
+
+Tagline: "Life isn't on the syllabus."
+
+Secondary tagline: "Think. Play. Level up."
+
+This is a technology-enabled, in-person game show designed
+primarily for college students. The first edition focuses
+on leadership, communication, creativity, teamwork,
+decision-making and adaptability.
+
+It should feel like a competitive college game show,
+NOT an educational assessment, examination, corporate
+training dashboard or conventional quiz application.
+
+The application must be fully functional, not just a
+visual prototype.
+
+==================================================
+1. TECHNOLOGY STACK AND DEPLOYMENT
+==================================================
+
+Use:
+
+- React
+- TypeScript
+- Vite
+- Supabase PostgreSQL
+- Supabase Realtime
+- Supabase Authentication
+- Tailwind CSS or well-structured CSS
+- GitHub Pages-compatible hash routing
+
+The application must support deployment using:
+
+- GitHub Pages free hosting
+- Supabase Free tier
+- GitHub Actions for automated deployment
+
+Requirements:
+
+- No production Node.js server.
+- No paid APIs.
+- No AI API required during gameplay.
+- No mandatory paid services.
+- No installation of local development tools by the host.
+- All deployment steps must be achievable through the
+  browser.
+- Responsive desktop, projector and mobile interfaces.
+- Support at least 40 simultaneous participants as the
+  initial pilot target.
+- Design for future expansion to larger events, but do not
+  claim higher capacity without load testing.
+
+Use environment variables:
+
+VITE_SUPABASE_URL
+VITE_SUPABASE_PUBLISHABLE_KEY
+VITE_BASE_PATH
+
+Never expose Supabase service_role keys or secret keys.
+
+SIDEQUEST must be a separate application from UNHINGED.
+Do not modify the original UNHINGED repository, database
+or deployment.
+
+==================================================
+2. BRANDING AND VISUAL DESIGN
+==================================================
+
+Application name: SIDEQUEST
+
+Primary tagline:
+"Life isn't on the syllabus."
+
+Secondary tagline:
+"Think. Play. Level up."
+
+Maintain a youthful, playful, premium visual identity
+inspired by modern indie gaming and college festivals.
+
+Use a PURE WHITE background.
+
+Do not use dark mode as the default.
+Do not use gradients, glassmorphism or generic
+AI-generated SaaS dashboard aesthetics.
+
+Colour palette:
+
+- White background: #FFFFFF
+- Deep plum typography: #282339
+- Primary purple: #7655B5
+- Lime green: #D9ED9D
+- Pastel orange: #EAAE71
+- Soft lavender: #E6DBFA
+- Pastel blue: #DCEAF9
+- Pastel peach: #F8DCD6
+
+Use bold typography, playful cards, rounded corners,
+defined borders, tactile shadows and subtle doodles.
+
+Do not overcrowd interfaces with decorative text.
+
+LOGO DESIGN:
+
+Create a custom SIDEQUEST wordmark:
+
+- A slightly tilted lime-green rounded square on the left.
+- Deep plum outline and an offset dark shadow.
+- Inside the square, a bold pixel-inspired bent arrow
+  pointing towards the right.
+- The word SIDE in bold deep plum.
+- The word QUEST in bold purple.
+- Slightly condensed, heavy typography.
+- A hand-drawn purple underline beneath QUEST.
+- A few minimal sparkles or doodles around the logo.
+- White or transparent background.
+
+The logo should be prominent and instantly recognisable.
+
+Create a reusable SVG logo component, favicon and
+compact mobile brand icon.
+
+Use the exact SIDEQUEST spelling throughout.
+
+Assign each quest its own pastel identity:
+
+Find Your Fit: Peach
+Colour Chaos: Powder Blue
+Bad Ideas Inc.: Butter Yellow
+Lost in Transmission: Lavender
+The Plot Twist: Lime Green
+
+Use gaming terminology:
+
+- Games = Quests
+- Points = XP
+- Bonus opportunities = Power-ups
+- Learning outcomes = Skills Unlocked
+- Final winners = Quest Masters
+
+Only use this terminology where it improves the
+experience. Instructions should remain simple and clear.
+
+==================================================
+3. APPLICATION INTERFACES
+==================================================
+
+Build three synchronised interfaces.
+
+A. HOST CONSOLE
+
+The host uses a laptop.
+
+The host can:
+
+- Create and manage rooms.
+- Create, rename and remove teams.
+- Assign team colours.
+- Randomly distribute participants into teams.
+- Manually move participants.
+- View connected and disconnected players.
+- Lock or unlock the room.
+- Select which quests to include.
+- Reorder quests.
+- Configure timings.
+- Create and edit custom questions and rounds.
+- Start, pause, resume and end quests.
+- Monitor team progress in real time.
+- Approve or reject relevant answers.
+- Award, reverse or manually adjust XP.
+- Control reveals on the common display.
+- Open the common display in a separate tab.
+- Export final results.
+
+There must be NO permanent team captain.
+
+Some quests may require temporary representatives or
+team submissions, but leadership roles should not
+automatically remain with one person throughout the event.
+
+B. COMMON DISPLAY
+
+A full-screen, read-only projector or TV interface.
+
+This is the primary visual experience of the game show.
+
+It should display:
+
+- SIDEQUEST branding.
+- Room code and joining QR code.
+- Connected participant count.
+- Team names and colours.
+- Quest introductions.
+- Game instructions.
+- Live countdowns.
+- Real-time team progress.
+- Number of tasks completed.
+- Exact team completion times.
+- Current finishing positions.
+- Dramatic answer reveals.
+- Quest winners.
+- Animated leaderboard updates.
+- Skills Unlocked after every quest.
+- Grand champion announcement.
+
+Prioritise large, readable typography suitable for
+a classroom or auditorium.
+
+Never expose secret player information on this screen.
+
+C. PLAYER INTERFACE
+
+Participants use their phones.
+
+They should be able to:
+
+- Scan a QR code or enter a room code.
+- Enter their display name.
+- Join without email or password.
+- See their assigned team.
+- Receive individual tasks and role cards.
+- Submit answers.
+- Draw using a touch-friendly canvas.
+- Participate in anonymous voting.
+- See appropriate waiting screens.
+- Reconnect without losing their team or game progress.
+
+The phone should only display information relevant
+to the current participant and phase.
+
+Make the mobile experience extremely simple.
+
+==================================================
+4. AUTHENTICATION AND ACCESS CONTROL
+==================================================
+
+Only the authorised administrator should be able
+to create and host rooms.
+
+Create a secure admin login using Supabase Auth
+email and password.
+
+Use an app_admins allowlist linked to Supabase
+authenticated user IDs.
+
+Do not rely on simply hiding the Create Room button.
+
+Enforce permissions at the database and RPC level.
+
+Participants should use anonymous authentication
+without having to create conventional accounts.
+
+Implement Row Level Security for all relevant tables.
+
+Participants must not be able to:
+
+- Create unauthorised rooms.
+- Alter scores.
+- Change teams without permission.
+- Reveal secret prompts.
+- Access other players' private answers.
+- Impersonate the host.
+- Modify another participant's submission.
+- Vote multiple times.
+
+Use role-scoped database functions and safe
+Realtime subscriptions.
+
+Do not broadcast sensitive answer tables directly
+to every client.
+
+==================================================
+5. PREGAME LOBBY
+==================================================
+
+The host creates a room with a unique room code.
+
+The first pilot configuration is:
+
+- 40 participants.
+- 5 teams.
+- Approximately 8 participants per team.
+
+However, do NOT hardcode these numbers.
+
+The host must be able to configure any reasonable
+number of teams and accommodate varying team sizes.
+
+Provide:
+
+- Manual or automatic team allocation.
+- Team name selection.
+- Team colour assignment.
+- Participant readiness indicators.
+- Joining QR code.
+- Room lock.
+
+The host selects the quests to include in the event.
+
+All selected quests must have editable:
+
+- Default content.
+- Time limits.
+- Number of rounds.
+- Scoring settings.
+- Custom prompts.
+
+Before each quest starts, display its name and
+instructions on the projector.
+
+Do not reveal the learning takeaway until the
+quest has ended.
+
+==================================================
+6. QUEST 1 — FIND YOUR FIT
+==================================================
+
+Concept:
+Understanding individual capabilities and recognising
+how they fit into a team.
+
+All teams play simultaneously.
+
+PHASE 1: CATEGORY SELECTION
+
+Present the same category options to every team.
+
+Default categories:
+
+- Cinema
+- Logical Reasoning
+- Sports
+- Music
+- Business
+- Visual Memory
+- General Knowledge
+- Wordplay
+- Mental Maths
+- Creativity
+
+Teams have 60 seconds to discuss strengths and
+allocate categories among themselves.
+
+Every participant chooses one unique category
+within their team.
+
+No two members of the same team can lock the
+same category.
+
+Other teams may choose the same categories.
+
+Show which categories have already been reserved
+by teammates.
+
+Provide enough categories for the largest team.
+
+Allow teams to modify selections until they are locked.
+
+PHASE 2: INDIVIDUAL CHALLENGES
+
+Each participant receives a challenge based on
+their chosen category.
+
+All participants answer simultaneously.
+
+Challenges should be reasonably comparable in
+difficulty and expected completion time.
+
+Include a mixture of:
+
+- Multiple-choice questions.
+- Short-answer questions.
+- Visual memory challenges.
+- Logical puzzles.
+- Creative tasks requiring host approval.
+
+Team members cannot assist one another during
+the individual challenge phase.
+
+POWER-UP:
+
+Every team receives one shared Skip Card.
+
+Any member can request to use it to replace
+their challenge with another question from the
+same category.
+
+The Skip Card can only be consumed once per team,
+enforced by a database transaction.
+
+SCORING:
+
+Calculate each team's percentage of correct answers.
+
+Use completion time as the first tie-breaker.
+
+Use percentage-based scoring so unequal team
+sizes do not automatically disadvantage smaller teams.
+
+COMMON DISPLAY:
+
+Show every team's:
+
+- Category selection progress.
+- Number of players who have completed their task.
+- Progress bar.
+- Completion time.
+- Finishing position.
+- Final result.
+
+Do not reveal questions or answers during gameplay.
+
+SKILL UNLOCKED:
+
+"The first step in building an effective team is
+understanding our own capabilities and recognising
+where others are better suited."
+
+==================================================
+7. QUEST 2 — COLOUR CHAOS
+==================================================
+
+Concept:
+Communication, coordination and collaboration.
+
+All teams play simultaneously.
+
+Assign every participant a unique colour token
+within their team.
+
+Include symbols or letters alongside colours
+for accessibility and larger teams.
+
+Each participant sees their assigned colour
+and a large interaction button on their phone.
+
+The common display presents tasks that require
+specific players to act.
+
+Default task types:
+
+- Tap in a specified colour sequence.
+- Tap in reverse order.
+- Two specified players tap within a defined interval.
+- Everyone except one specified colour taps.
+- Complete a sequence after it disappears.
+- Repeat a displayed visual pattern.
+
+Provide a default sequence of progressively
+more difficult tasks.
+
+All teams receive equivalent challenges.
+
+Map task positions to equivalent player roles
+when team sizes are different.
+
+The application validates actions in real time.
+
+Incorrect actions reset the current challenge
+rather than the entire quest.
+
+For simultaneous tapping tasks, use configurable,
+network-tolerant time windows.
+
+Do not require millisecond-perfect synchronisation
+that would unfairly reward faster internet connections.
+
+SCORING:
+
+Rank teams by successful completion.
+
+Teams completing all tasks are ranked by time.
+
+Teams not completing all tasks are ranked by
+number of tasks completed, then completion progress.
+
+COMMON DISPLAY:
+
+Show live progress for every team:
+
+- Current task.
+- Tasks completed.
+- Percentage completed.
+- Elapsed time.
+- Exact finishing time.
+- Live finishing position.
+
+Celebrate a team's completion without interrupting
+other teams.
+
+SKILL UNLOCKED:
+
+"Having capable individuals is not enough. Great
+teams need timing, coordination and communication."
+
+==================================================
+8. QUEST 3 — BAD IDEAS INC.
+==================================================
+
+Concept:
+Creativity, persuasion and adaptability.
+
+This must be a funny, performance-based quest.
+
+All teams receive an absurd product or business idea.
+
+Examples:
+
+- An umbrella with holes.
+- An alarm clock that runs away.
+- A subscription for one sip of coffee.
+- Waterproof water.
+- A pillow that wakes you up every five minutes.
+- A shoe that only walks backwards.
+- A gym membership for plants.
+- A restaurant that serves invisible food.
+
+The host can add custom product ideas and images.
+
+PHASE 1: PREPARATION
+
+Every team receives a product privately.
+
+Teams get two minutes to prepare:
+
+- Product name.
+- Unique selling point.
+- Marketing pitch.
+
+At least three members of each team should take
+part in the performance, where team size permits.
+
+PHASE 2: LIVE PITCH
+
+Teams perform one after another.
+
+Each team receives 60 seconds to pitch.
+
+Show the active team name, product and countdown
+on the common display.
+
+Other teams watch the performance.
+
+PHASE 3: PLOT TWIST
+
+Midway through each pitch, the host activates
+an unexpected condition.
+
+Examples:
+
+- Your product now costs Rs. 50,000.
+- Your customers are exclusively senior citizens.
+- Your competitor is giving the product away for free.
+- You cannot mention its primary feature.
+- Your product must now be sold to aliens.
+
+The performers must continue their pitch
+without restarting.
+
+PHASE 4: VOTING
+
+After all teams have performed, players vote
+privately from their phones for their favourite pitch.
+
+Participants cannot vote for their own team.
+
+Each eligible participant gets exactly one vote.
+
+Do not display voting totals until voting closes.
+
+The host can monitor how many players have voted,
+without publicly exposing their individual choices.
+
+SCORING:
+
+For equally sized teams, rank by total votes received.
+
+For unequal team sizes, normalise votes against
+the number of eligible voters for each team.
+
+Host resolves any final tie.
+
+COMMON DISPLAY:
+
+- Active team.
+- Product prompt.
+- Pitch timer.
+- Dramatic plot twist reveal.
+- Voting progress.
+- Animated results reveal.
+- Winning team.
+
+SKILL UNLOCKED:
+
+"Creativity is not always about starting with a
+good idea. It is about finding opportunities within
+difficult constraints."
+
+==================================================
+9. QUEST 4 — LOST IN TRANSMISSION
+==================================================
+
+Concept:
+Communication, interpretation and information loss.
+
+Teams play one after another.
+
+All members participate in an ordered
+communication chain.
+
+Example original prompt:
+
+"A professor wearing sunglasses is riding a pink
+elephant through the college library while eating noodles."
+
+Player 1 receives the original prompt privately.
+
+Player 1 describes it verbally to Player 2.
+
+Player 2 types the description they understood.
+
+Player 3 receives only Player 2's typed description
+and draws it using a mobile drawing canvas.
+
+Player 4 receives only Player 3's drawing and
+types what they think it represents.
+
+Continue alternating between descriptions and
+drawings until the chain reaches the final member.
+
+If necessary, configure the last step as a typed
+description regardless of team size.
+
+Each step has a configurable time limit.
+
+Only the currently active participant can submit
+the current step.
+
+Other participants see a waiting screen.
+
+Prevent access to:
+
+- The original prompt, except for Player 1.
+- Earlier drawings.
+- Earlier descriptions.
+- Future steps.
+
+Include a touch-friendly drawing canvas with:
+
+- Multiple colours.
+- Undo.
+- Eraser.
+- Clear canvas.
+- Submit button.
+
+Optimise image storage and avoid unnecessary
+large uploads.
+
+COMMON DISPLAY DURING PLAY:
+
+Show:
+
+- Active team.
+- Current chain position.
+- Time remaining.
+- Number of completed steps.
+
+Do not show actual drawings or descriptions
+until the chain is complete, because the active
+team must not see earlier information.
+
+THE REVEAL:
+
+After the final submission, the host triggers
+an animated step-by-step reveal.
+
+Show:
+
+- Original prompt.
+- Each player's drawing or description.
+- Final interpretation.
+- Humorous comparison between the first and last.
+
+Every team gets a different prompt with
+comparable difficulty.
+
+SCORING:
+
+Each prompt has predetermined key elements.
+
+The host marks which original elements appear
+in the final interpretation.
+
+Rank teams by percentage of retained elements.
+
+Teams with substantially different chain lengths
+should use a host-configurable equivalent number
+of steps for fair competition.
+
+SKILL UNLOCKED:
+
+"Communication is not about what we intended
+to convey. It is about what the other person
+actually understood."
+
+==================================================
+10. QUEST 5 — THE PLOT TWIST
+==================================================
+
+Concept:
+Decision-making, strategic thinking and adaptability.
+
+This is the grand finale.
+
+All teams play simultaneously.
+
+Default scenario:
+
+"You have been appointed to organise your college's
+biggest cultural festival. You have a budget of
+Rs. 1,00,000. Make it as successful as possible."
+
+Provide a configurable scenario engine.
+
+Each scenario must define:
+
+- Initial budget.
+- Available choices.
+- Cost of each choice.
+- Benefits of each choice.
+- Dependencies between choices.
+- Scenario events.
+- Available responses to each event.
+- Predetermined consequences.
+- Final scoring formula.
+
+INITIAL RESOURCE ALLOCATION
+
+Example options:
+
+Celebrity performance: Rs. 50,000
+Food stalls: Rs. 20,000
+Marketing campaign: Rs. 15,000
+Stage and lighting: Rs. 30,000
+Indoor backup venue: Rs. 20,000
+Student competitions: Rs. 10,000
+
+Teams discuss and decide how to spend their budget.
+
+Any team member can propose a choice.
+
+Use a temporary, rotating team representative
+to confirm the final team decision.
+
+Only one final submission is accepted per team
+for each phase.
+
+Prevent spending beyond available funds.
+
+PLOT TWIST EVENTS
+
+The host reveals events one after another.
+
+Example event 1:
+
+"Heavy rain predicted!"
+
+Teams with indoor backup arrangements receive
+different consequences from teams without one.
+
+Example event 2:
+
+"Your celebrity just cancelled!"
+
+Teams must choose an alternative response or
+reallocate their recovered budget.
+
+Example event 3:
+
+"A surprise sponsor appears!"
+
+Teams may receive additional funding subject
+to specified conditions.
+
+Each event presents a limited set of valid
+response options.
+
+Apply the consequences of previous decisions
+through the scenario engine.
+
+Provide at least three complete and tested
+default scenarios:
+
+- College cultural festival.
+- Startup product launch.
+- College trip planning.
+
+SCORING
+
+Track four metrics:
+
+- Budget management.
+- Audience satisfaction.
+- Expected participation.
+- Event readiness.
+
+Create a deterministic scoring formula using
+normalised values and configurable weights.
+
+Display the scoring criteria before the game
+starts, without revealing future plot twists.
+
+The final success score must be explainable.
+
+No AI-generated or random judging of team
+strategies during live gameplay.
+
+COMMON DISPLAY:
+
+- Scenario introduction.
+- Team decisions after submissions are locked.
+- Remaining budgets.
+- Countdown.
+- Dramatic event reveals.
+- Live metric changes.
+- Team rankings.
+- Final success scores.
+- Explanation of major consequences.
+
+SKILL UNLOCKED:
+
+"Good strategy is not just about making the
+perfect initial plan. It is about adapting
+when circumstances change."
+
+==================================================
+11. SCORING AND LEADERBOARD
+==================================================
+
+Each quest first produces its own raw result
+based on its specific scoring rules.
+
+Convert raw results into standardised XP
+based on team rankings.
+
+Default five-team scoring:
+
+1st: 100 XP
+2nd: 80 XP
+3rd: 60 XP
+4th: 40 XP
+5th: 20 XP
+
+For other team counts, automatically scale
+rank XP between 100 and 20.
+
+For tied teams, award the average XP of the
+positions occupied by the tied teams, unless
+a specific quest tie-breaker resolves the tie.
+
+Allow the host to edit the scoring structure.
+
+Maintain an auditable score transaction ledger.
+
+Prevent duplicate XP awards.
+
+Allow undo and manual adjustments.
+
+After each quest:
+
+- Show the raw results.
+- Reveal the quest winner.
+- Award XP.
+- Animate leaderboard changes.
+- Display the Skill Unlocked takeaway.
+
+After the final quest:
+
+- Reveal third place.
+- Reveal second place.
+- Reveal the champions.
+- Display all team scores.
+- Celebrate with confetti.
+
+Do not artificially resolve an overall tie.
+Allow joint winners or a host-selected
+tie-breaker.
+
+==================================================
+12. DEFAULT CONTENT AND CUSTOMISATION
+==================================================
+
+The application must work immediately with
+default content.
+
+Provide at least:
+
+- 15 categories for Find Your Fit, with at
+  least 10 usable challenges per category.
+- 30 Colour Chaos challenge templates.
+- 30 Bad Ideas Inc. product prompts.
+- 30 pitch plot twists.
+- 30 Lost in Transmission prompts with
+  predetermined scoring elements.
+- 3 complete Plot Twist scenarios.
+
+All content should be appropriate for college
+students and genuinely entertaining.
+
+Avoid repetitive, overly academic content.
+
+Include an admin content management interface.
+
+The host must be able to:
+
+- Add custom categories and questions.
+- Edit default content.
+- Add custom rounds.
+- Upload appropriate images.
+- Configure correct answers.
+- Modify scenario choices and consequences.
+- Preview quests.
+- Select content for an individual event.
+
+Validate custom scenario configurations to
+prevent impossible budgets or broken branches.
+
+==================================================
+13. REALTIME RELIABILITY
+==================================================
+
+Use Supabase as the authoritative source of
+game state.
+
+Implement:
+
+- Server-authoritative deadlines.
+- Reconnection and session restoration.
+- Host pause and resume.
+- Automatic synchronisation after refresh.
+- Proper Realtime subscription cleanup.
+- Idempotent submission handling.
+- Duplicate vote prevention.
+- Atomic score updates.
+- Database-level phase validation.
+- Network disconnection indicators.
+- Host-controlled recovery from missing players.
+
+Do not rely solely on client-side timers.
+
+Optimise Realtime traffic for at least the
+40-person pilot.
+
+For Colour Chaos, use an efficient event
+handling design rather than broadcasting the
+entire room state on every tap.
+
+Private prompts, answers, drawings and future
+scenario events must not be exposed through
+public state or shared client bundles.
+
+==================================================
+14. PRACTICE AND DEMONSTRATION MODE
+==================================================
+
+Include a fully functional Practice Mode
+that works before Supabase is configured.
+
+Allow the host to:
+
+- Open a demo room.
+- Simulate 5 teams and 40 participants.
+- Test every quest.
+- Simulate submissions and player actions.
+- Open the common display in another tab.
+- Test drawings, voting and scoring.
+- Test the complete winner reveal.
+
+Use localStorage and BroadcastChannel for
+same-browser practice synchronisation.
+
+Clearly label Practice Mode.
+
+Practice Mode is for demonstration only and
+must not be represented as cross-device
+multiplayer.
+
+The production deployment must fail clearly
+if required Supabase configuration is missing,
+rather than accidentally deploying only
+Practice Mode.
+
+==================================================
+15. LANDING PAGE
+==================================================
+
+Create a polished white-background landing page
+in the spirit of UNHINGED.
+
+The SIDEQUEST logo must be prominently visible.
+
+Hero headline:
+
+"SIDEQUEST"
+
+Tagline:
+
+"Life isn't on the syllabus."
+
+Supporting description:
+
+"An interactive game show where teamwork,
+creativity and quick thinking take centre stage."
+
+Primary player action:
+
+Join Game
+
+Provide a room-code input.
+
+Secondary action:
+
+Host Login
+
+Include a subtle Practice Mode option.
+
+Below the hero, showcase the five quests using
+their respective pastel colours.
+
+Do not make the landing page look like an
+enterprise software sales website.
+
+Include a Setup Guide for the administrator.
+
+==================================================
+16. DATABASE AND DEPLOYMENT DELIVERABLES
+==================================================
+
+Create all required project files, including:
+
+- Complete React/TypeScript source code.
+- Supabase database schema.
+- RLS policies.
+- Secure RPC functions.
+- Authentication configuration instructions.
+- Realtime configuration.
+- Private storage policies for drawings where needed.
+- Default question and scenario seed scripts.
+- .env.example
+- .gitignore
+- README.md
+- GitHub Actions deployment workflow.
+- GitHub Pages-compatible Vite configuration.
+- public/.nojekyll
+- Favicon and reusable brand components.
+
+Provide an ordered set of SQL migration files.
+
+Also provide a consolidated setup SQL file
+containing the migrations in the correct order
+for convenient execution from the Supabase
+dashboard SQL Editor.
+
+Explain how to:
+
+1. Create a separate free Supabase project.
+2. Run the SQL setup.
+3. Enable anonymous sign-ins.
+4. Create the administrator account.
+5. Insert the administrator UID into app_admins.
+6. Connect Google AI Studio to GitHub.
+7. Push the project into a repository.
+8. Configure repository environment variables.
+9. Enable GitHub Pages with GitHub Actions.
+10. Deploy and test the live application.
+
+Use the actual repository name and case for
+VITE_BASE_PATH.
+
+Ensure all assets and hash routes support
+GitHub Pages subdirectory deployment.
+
+Do not expose real secrets in the repository.
+
+Document the security implications of public
+GitHub repositories and frontend bundles.
+
+Keep live question banks in Supabase rather than
+including their complete contents in the
+production frontend bundle.
+
+==================================================
+17. TESTING AND ACCEPTANCE CRITERIA
+==================================================
+
+Do not stop after creating the visual interface.
+
+Implement and test all five quests end to end.
+
+Verify:
+
+- Admin-only room creation.
+- Anonymous player joining.
+- Dynamic team sizes.
+- Team assignment.
+- Live synchronisation.
+- Individual question visibility.
+- Shared Skip Card enforcement.
+- Colour Chaos validation.
+- Pitch countdowns and plot twists.
+- Anonymous voting.
+- Drawing submissions.
+- Private communication-chain steps.
+- Plot Twist budget constraints.
+- Deterministic scenario consequences.
+- Scoring and tie handling.
+- Reconnection.
+- Pause and resume.
+- Common display updates.
+- GitHub Pages builds.
+- Mobile responsiveness.
+- Correct access-control enforcement.
+
+Run:
+
+- TypeScript checks.
+- Production build.
+- Automated unit tests.
+- Integration tests where possible.
+- Realtime concurrency and load tests where possible.
+
+Do not claim that live Supabase integration,
+40-player capacity or GitHub deployment has
+been verified unless actually tested.
+
+Provide a final implementation summary listing:
+
+- Features completed.
+- Tests actually executed.
+- Known limitations.
+- Manual configuration still required.
+- Exact browser-only deployment steps.
+
+==================================================
+FINAL INSTRUCTION
+==================================================
+
+Build the entire working application now.
+
+Make reasonable implementation decisions where
+necessary, while preserving the specified game
+mechanics and scoring rules.
+
+Prioritise:
+
+1. Reliable multiplayer gameplay.
+2. Clear and intuitive rules.
+3. Secure admin-only hosting.
+4. A spectacular common display.
+5. Simple mobile interfaces.
+6. The distinctive SIDEQUEST branding.
+7. Free and browser-only deployment.
+
+The finished experience should feel like a
+professionally produced college game show,
+not a quiz website or educational software tool.

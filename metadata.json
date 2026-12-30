@@ -1,0 +1,6 @@
+{
+  "name": "SIDEQUEST",
+  "description": "Life isn't on the syllabus. A modular, real-time multiplayer college game show web application featuring five interactive quests, a Host Console, Common Display, and Mobile Player interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
