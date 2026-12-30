@@ -23,14 +23,14 @@ const STORAGE_PLAYER_SESSION = 'sidequest_player_session';
 const STORAGE_PRACTICE_ADMIN = 'sidequest_practice_admin_session';
 
 const DEFAULT_TEAM_PRESETS: Array<{ name: string; color: string; symbol: string }> = [
-  { name: 'Plot Armor', color: '#F8DCD6', symbol: '▲' },
-  { name: 'Ctrl+Alt+Win', color: '#DCEAF9', symbol: '●' },
-  { name: 'Main Characters', color: '#FAF0B8', symbol: '★' },
-  { name: 'Chaotic Good', color: '#E6DBFA', symbol: '◆' },
-  { name: 'Zero Syllabus', color: '#D9ED9D', symbol: '■' },
-  { name: 'Late Submissions', color: '#EAAE71', symbol: '⬡' },
-  { name: 'Side Effects', color: '#F8DCD6', symbol: '✚' },
-  { name: 'Bug Bounty', color: '#DCEAF9', symbol: '◩' },
+  { name: 'Team 1', color: '#F8DCD6', symbol: '▲' },
+  { name: 'Team 2', color: '#DCEAF9', symbol: '●' },
+  { name: 'Team 3', color: '#FAF0B8', symbol: '★' },
+  { name: 'Team 4', color: '#E6DBFA', symbol: '◆' },
+  { name: 'Team 5', color: '#D9ED9D', symbol: '■' },
+  { name: 'Team 6', color: '#EAAE71', symbol: '⬡' },
+  { name: 'Team 7', color: '#F8DCD6', symbol: '✚' },
+  { name: 'Team 8', color: '#DCEAF9', symbol: '◩' },
 ];
 
 const SIM_NAMES = [
