@@ -23,7 +23,7 @@ export const ALL_QUEST_CATEGORIES: QuestCategory[] = [
   'General Knowledge',
 ];
 
-export type RoomMode = 'practice' | 'live';
+export type RoomMode = 'live';
 
 export type RoomStage =
   | 'lobby'

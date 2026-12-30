@@ -160,39 +160,6 @@ const FitHostView: React.FC<QuestContextProps> = ({
     sound.tap();
   };
 
-  const simulateAllSubmissions = () => {
-    const now = Date.now();
-    updateQuestData((prev) => {
-      const s = prev as unknown as FitState;
-      const submissions = { ...s.submissions };
-      const teamCompletedAt = { ...s.teamCompletedAt };
-      for (const team of room.teams) {
-        const members = room.players.filter((p) => p.teamId === team.id);
-        let teamDelay = 0;
-        members.forEach((m, idx) => {
-          if (submissions[m.id]) return;
-          const chId = s.assignedChallenges[m.id];
-          const ch = allChallenges.find((c) => c.id === chId);
-          if (!ch) return;
-          const isCreative = ch.type === 'creative';
-          const ok = isCreative ? null : Math.random() > 0.28;
-          teamDelay = 12000 + idx * 4500 + Math.floor(Math.random() * 10000);
-          submissions[m.id] = {
-            challengeId: ch.id,
-            answer: isCreative ? `Creative idea by ${m.name}: Campus chaos turned genius!` : ok ? ch.correctAnswer : 'Best guess',
-            isCorrect: ok,
-            submittedAt: (s.challengePhaseStartedAt ?? now) + teamDelay,
-          };
-        });
-        if (!teamCompletedAt[team.id]) {
-          teamCompletedAt[team.id] = (s.challengePhaseStartedAt ?? now) + teamDelay;
-        }
-      }
-      return { ...s, submissions, teamCompletedAt };
-    });
-    sound.success();
-  };
-
   const gradeSubmission = (playerId: string, approved: boolean) => {
     updateQuestData((prev) => {
       const s = prev as unknown as FitState;
@@ -253,16 +220,6 @@ const FitHostView: React.FC<QuestContextProps> = ({
           )}
           {questState.phase === 'challenge' && (
             <>
-              {room.mode === 'practice' && (
-                <button
-                  type="button"
-                  onClick={simulateAllSubmissions}
-                  className="sq-btn bg-white px-3.5 py-2 text-xs"
-                >
-                  <Play className="w-4 h-4" />
-                  Simulate Submissions
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => completeQuest(computeFitResults(state, room))}

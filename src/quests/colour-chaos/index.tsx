@@ -77,56 +77,6 @@ const ChaosHostView: React.FC<QuestContextProps> = ({
   const state = questState.data as unknown as ChaosState;
   const total = state.tasks.length;
 
-  const simulateTeamStep = (teamId: string) => {
-    const now = Date.now();
-    updateQuestData((prev) => {
-      const s = prev as unknown as ChaosState;
-      const curr = s.teamProgress[teamId];
-      if (!curr || curr.finishedAt) return prev;
-      const nextIdx = curr.taskIndex + 1;
-      const isDone = nextIdx >= s.tasks.length;
-      return {
-        ...s,
-        teamProgress: {
-          ...s.teamProgress,
-          [teamId]: {
-            ...curr,
-            taskIndex: nextIdx,
-            taps: [],
-            grid: {},
-            taskStartedAt: now,
-            finishedAt: isDone ? now : null,
-            lastError: null,
-          },
-        },
-      };
-    });
-    sound.tap();
-  };
-
-  const simulateFinishAll = () => {
-    const now = Date.now();
-    updateQuestData((prev) => {
-      const s = prev as unknown as ChaosState;
-      const nextProgress: Record<string, TeamChaosProgress> = { ...s.teamProgress };
-      room.teams.forEach((t, i) => {
-        const curr = nextProgress[t.id];
-        if (!curr?.finishedAt) {
-          nextProgress[t.id] = {
-            taskIndex: s.tasks.length,
-            taps: [],
-            taskStartedAt: now,
-            finishedAt: s.startedAt + 42000 + i * 7400 + Math.floor(Math.random() * 4000),
-            resets: curr?.resets ?? Math.floor(Math.random() * 3),
-            lastError: null,
-          };
-        }
-      });
-      return { ...s, teamProgress: nextProgress };
-    });
-    sound.success();
-  };
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border-2 border-[#282339] bg-[#DCEAF9]">
@@ -137,16 +87,6 @@ const ChaosHostView: React.FC<QuestContextProps> = ({
           <p className="text-lg font-display font-bold">Teams play all tasks simultaneously</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {room.mode === 'practice' && (
-            <button
-              type="button"
-              onClick={simulateFinishAll}
-              className="sq-btn bg-white px-3.5 py-2 text-xs"
-            >
-              <Play className="w-4 h-4" />
-              Simulate All Finishes
-            </button>
-          )}
           <button
             type="button"
             onClick={() => completeQuest(computeChaosResults(state, room))}
@@ -186,15 +126,6 @@ const ChaosHostView: React.FC<QuestContextProps> = ({
                     ? formatElapsed(prog.finishedAt - state.startedAt)
                     : `Resets: ${prog?.resets ?? 0}`}
                 </span>
-                {room.mode === 'practice' && !prog?.finishedAt && (
-                  <button
-                    type="button"
-                    onClick={() => simulateTeamStep(team.id)}
-                    className="sq-btn bg-[#D9ED9D] px-2.5 py-1 text-[11px]"
-                  >
-                    +1 Task
-                  </button>
-                )}
               </div>
             </div>
           );
@@ -455,31 +386,9 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
         Tap any cell on the grid to fill it with your colour ({token.label}).
       </p>
 
-      {room.mode === 'practice' && task ? (
-        <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#DCEAF9] space-y-2 text-xs">
-          <div className="font-bold text-[#282339]">Practice Cue: {task.instruction}</div>
-          <div className="flex flex-wrap gap-1.5">
-            {resolveSequence(task, Math.max(1, teamMembers.length)).map((ri, i) => {
-              const tok = CHAOS_TOKENS[ri % CHAOS_TOKENS.length];
-              return (
-                <span
-                  key={`${ri}-${i}`}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#282339] font-bold ${
-                    task.type === 'except_one' ? 'line-through opacity-80' : ''
-                  }`}
-                  style={{ backgroundColor: tok.bg }}
-                >
-                  {tok.symbol} {tok.label}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <p className="text-center text-xs font-medium text-[#282339]/70">
-          Look up at the big screen for your team’s active instruction.
-        </p>
-      )}
+      <p className="text-center text-xs font-medium text-[#282339]/70">
+        Look up at the big screen for your team’s active instruction.
+      </p>
     </div>
   );
 };

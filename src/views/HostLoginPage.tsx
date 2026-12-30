@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, LogOut, PlayCircle, AlertCircle, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Lock, LogOut, AlertCircle, ShieldCheck } from 'lucide-react';
 import { SidequestLogo } from '../components/SidequestLogo';
 import {
   getSupabaseClient,
@@ -8,11 +8,9 @@ import {
   verifyHostAdmin,
 } from '../services/supabaseClient';
 import {
-  createDemoRoomWith40Players,
   createRoom,
   getLastRoomCode,
   loadRoom,
-  setPracticeAdminSignedIn,
 } from '../services/gameStore';
 
 interface HostLoginPageProps {
@@ -43,16 +41,10 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
       try {
         const { data } = await client.auth.getSession();
         const user = data.session?.user;
-        if (!user) {
-          setPracticeAdminSignedIn(false);
-          return;
-        }
+        if (!user) return;
         const check = await verifyHostAdmin(client, user);
         if (active && check.allowed) {
-          setPracticeAdminSignedIn(true);
           setVerifiedHost({ id: user.id, email: check.email ?? user.email ?? 'Host Admin' });
-        } else if (active) {
-          setPracticeAdminSignedIn(false);
         }
       } finally {
         if (active) setCheckingSession(false);
@@ -86,13 +78,11 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
       const check = await verifyHostAdmin(client, data.user);
       if (!check.allowed) {
         await client.auth.signOut();
-        setPracticeAdminSignedIn(false);
         setError(check.errorMessage ?? 'This account is not listed in app_admins.');
         setLoading(false);
         return;
       }
 
-      setPracticeAdminSignedIn(true);
       setVerifiedHost({ id: data.user.id, email: check.email ?? data.user.email ?? 'Host Admin' });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
@@ -112,32 +102,19 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
     navigate(`#/host/${room.code}`);
   };
 
-  const handlePracticeEnter = (withDemoPlayers: boolean) => {
-    if (isSupabaseConfigured && !verifiedHost) {
-      setError('Only an authorised signed-in host can access Practice Demo.');
-      return;
-    }
-    setPracticeAdminSignedIn(true);
-    const last = getLastRoomCode();
-    if (!withDemoPlayers && last && loadRoom(last)) {
-      navigate(`#/host/${last}`);
-      return;
-    }
-    const room = withDemoPlayers
-      ? createDemoRoomWith40Players()
-      : createRoom({
-          title: 'Practice Event',
-          mode: 'practice',
-          teamCount: 5,
-          hostUserId: verifiedHost?.id ?? 'practice-host',
-        });
-    navigate(`#/host/${room.code}`);
+  const lastRoomCode = (() => {
+    const code = getLastRoomCode();
+    return code && loadRoom(code) ? code : null;
+  })();
+
+  const handleResumeLastRoom = () => {
+    if (!verifiedHost || !lastRoomCode) return;
+    navigate(`#/host/${lastRoomCode}`);
   };
 
   const handleSignOut = async () => {
     const client = getSupabaseClient();
     if (client) await client.auth.signOut();
-    setPracticeAdminSignedIn(false);
     setVerifiedHost(null);
     setEmail('');
     setPassword('');
@@ -181,6 +158,16 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                   Create Live Room
                 </button>
 
+                {lastRoomCode && (
+                  <button
+                    type="button"
+                    onClick={handleResumeLastRoom}
+                    className="sq-btn w-full bg-[#DCEAF9] py-2.5 text-sm"
+                  >
+                    Resume Room {lastRoomCode}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -188,31 +175,6 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                 >
                   <LogOut className="w-4 h-4" /> Sign Out
                 </button>
-              </div>
-
-              <div className="sq-card p-6 bg-[#D9ED9D] space-y-3">
-                <div className="flex items-center gap-2 font-display font-extrabold text-lg">
-                  <PlayCircle className="w-5 h-5" /> Practice Demo (Host Only)
-                </div>
-                <p className="text-xs text-[#282339]/80 leading-relaxed">
-                  Private browser-local demo room with 40 simulated players. Accessible only while signed in as the authorised host.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handlePracticeEnter(true)}
-                    className="sq-btn flex-1 bg-white py-2.5 text-sm"
-                  >
-                    Start 40-Player Demo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePracticeEnter(false)}
-                    className="sq-btn bg-white px-4 py-2.5 text-sm"
-                  >
-                    Resume Last
-                  </button>
-                </div>
               </div>
             </>
           ) : (
@@ -224,7 +186,7 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                   </div>
                   <h1 className="text-3xl font-display font-extrabold">Host Login</h1>
                   <p className="text-sm text-[#282339]/75">
-                    Sign in with your Supabase administrator account to host live events or access the private Practice Demo.
+                    Sign in with your Supabase administrator account to create and manage live rooms.
                   </p>
                 </div>
 
@@ -277,40 +239,6 @@ export const HostLoginPage: React.FC<HostLoginPageProps> = ({ navigate }) => {
                   </button>
                 </form>
               </div>
-
-              {isSupabaseConfigured ? (
-                <div className="sq-card p-5 bg-[#F3F1F7] flex items-start gap-3 text-xs font-medium text-[#282339]/80">
-                  <Lock className="w-4 h-4 text-[#7655B5] shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Practice Demo is locked:</strong> sign in with your authorised host account above to create a live room or launch the 40-player practice demo.
-                  </span>
-                </div>
-              ) : (
-                <div className="sq-card p-5 bg-[#FAF0B8]/55 space-y-2.5 text-xs">
-                  <div className="flex items-center gap-2 font-display font-extrabold text-sm">
-                    <PlayCircle className="w-4 h-4" /> Unconfigured Local Preview Only
-                  </div>
-                  <p className="text-[#282339]/80">
-                    Supabase environment variables are not set in this preview. Once deployed with Supabase configured, Practice Demo is strictly locked behind your host login.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handlePracticeEnter(true)}
-                      className="sq-btn flex-1 bg-white py-2 text-xs"
-                    >
-                      Start Local Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePracticeEnter(false)}
-                      className="sq-btn bg-white px-3 py-2 text-xs"
-                    >
-                      Resume Last
-                    </button>
-                  </div>
-                </div>
-              )}
             </>
           )}
         </div>

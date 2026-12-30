@@ -436,30 +436,6 @@ const PicturePerfectHostView: React.FC<QuestContextProps> = ({
     sound.tap();
   };
 
-  const simulateRemainingGuesses = () => {
-    updateQuestData((prev) => {
-      const s = prev as unknown as PicturePerfectState;
-      if (!s.currentSetId || !s.currentTargetImageId) return prev;
-      const team = room.teams[s.activeTeamIndex];
-      if (!team) return prev;
-      const members = room.players.filter((p) => p.teamId === team.id);
-      const guessers = members.filter((m) => m.id !== s.currentCommunicatorId);
-      const guesses = { ...s.currentGuesses };
-      for (const g of guessers) {
-        if (guesses[g.id]) continue;
-        const pickCorrect = Math.random() < 0.7;
-        if (pickCorrect) {
-          guesses[g.id] = s.currentTargetImageId;
-        } else {
-          const others = s.currentDisplayOrder.filter((id) => id !== s.currentTargetImageId);
-          guesses[g.id] = others[Math.floor(Math.random() * others.length)] ?? s.currentTargetImageId;
-        }
-      }
-      return { ...s, currentGuesses: guesses };
-    });
-    sound.success();
-  };
-
   const isLastScheduledTurn =
     state.activeTeamIndex + 1 >= room.teams.length && state.activeCycleIndex + 1 >= totalCycles;
 
@@ -500,15 +476,6 @@ const PicturePerfectHostView: React.FC<QuestContextProps> = ({
 
           {questState.phase === 'active' && (
             <>
-              {room.mode === 'practice' && (
-                <button
-                  type="button"
-                  onClick={simulateRemainingGuesses}
-                  className="sq-btn bg-white px-3.5 py-2 text-xs"
-                >
-                  <Users className="w-4 h-4" /> Simulate Guesses
-                </button>
-              )}
               <button
                 type="button"
                 onClick={endRoundAndReveal}

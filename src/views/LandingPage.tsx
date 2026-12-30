@@ -256,7 +256,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
             <div className="space-y-1">
               <h3 className="font-display font-extrabold text-xl">Ready to host your own event?</h3>
               <p className="text-sm text-[#282339]/75">
-                Sign in with your authorised host account to create live rooms or run private practice demos.
+                Sign in with your authorised host account to create and manage live rooms.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">

@@ -12,7 +12,7 @@ export const isSupabaseConfigured = Boolean(
 );
 
 export const supabaseConfigError = !isSupabaseConfigured
-  ? 'Live multiplayer requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Practice Mode works locally in your browser until Supabase is configured.'
+  ? 'Supabase environment variables (VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY) are required to sign in and host live rooms.'
   : null;
 
 export const supabaseProjectHost = (() => {

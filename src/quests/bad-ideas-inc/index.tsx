@@ -172,22 +172,6 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
     sound.tap();
   };
 
-  const simulateVotes = () => {
-    updateQuestData((prev) => {
-      const s = prev as unknown as BadIdeasState;
-      const votes = { ...s.votes };
-      for (const p of room.players) {
-        if (votes[p.id]) continue;
-        const eligible = room.teams.filter((t) => t.id !== p.teamId);
-        if (eligible.length > 0) {
-          votes[p.id] = eligible[Math.floor(Math.random() * eligible.length)].id;
-        }
-      }
-      return { ...s, votes };
-    });
-    sound.success();
-  };
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl border-2 border-[#282339] bg-[#FAF0B8]">
@@ -256,15 +240,6 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
           )}
           {questState.phase === 'voting' && (
             <>
-              {room.mode === 'practice' && (
-                <button
-                  type="button"
-                  onClick={simulateVotes}
-                  className="sq-btn bg-white px-3.5 py-2 text-xs"
-                >
-                  <Play className="w-4 h-4" /> Simulate Votes
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {

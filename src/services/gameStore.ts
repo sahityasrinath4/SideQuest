@@ -20,7 +20,6 @@ const STORAGE_ROOM_PREFIX = 'sidequest_room_';
 const STORAGE_LAST_CODE = 'sidequest_last_room_code';
 const STORAGE_TEMPLATES_KEY = 'sidequest_event_templates';
 const STORAGE_PLAYER_SESSION = 'sidequest_player_session';
-const STORAGE_PRACTICE_ADMIN = 'sidequest_practice_admin_session';
 
 const DEFAULT_TEAM_PRESETS: Array<{ name: string; color: string; symbol: string }> = [
   { name: 'Team 1', color: '#F8DCD6', symbol: '▲' },
@@ -31,14 +30,6 @@ const DEFAULT_TEAM_PRESETS: Array<{ name: string; color: string; symbol: string 
   { name: 'Team 6', color: '#EAAE71', symbol: '⬡' },
   { name: 'Team 7', color: '#F8DCD6', symbol: '✚' },
   { name: 'Team 8', color: '#DCEAF9', symbol: '◩' },
-];
-
-const SIM_NAMES = [
-  'Aarav', 'Diya', 'Kabir', 'Meera', 'Rohan', 'Ananya', 'Vikram', 'Sneha',
-  'Arjun', 'Priya', 'Karan', 'Nisha', 'Siddharth', 'Riya', 'Aditya', 'Tanvi',
-  'Dev', 'Kavya', 'Nikhil', 'Pooja', 'Rahul', 'Ishita', 'Varun', 'Shreya',
-  'Yash', 'Aisha', 'Manav', 'Tara', 'Samar', 'Maya', 'Pranav', 'Zara',
-  'Harsh', 'Kriti', 'Gaurav', 'Naina', 'Dhruv', 'Simran', 'Kunal', 'Elena',
 ];
 
 export function generateId(prefix = 'id'): string {
@@ -80,23 +71,6 @@ export function savePlayerSession(session: PlayerSession | null): void {
     else localStorage.setItem(STORAGE_PLAYER_SESSION, JSON.stringify(session));
   } catch {
     // ignore storage quota errors
-  }
-}
-
-export function isPracticeAdminSignedIn(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_PRACTICE_ADMIN) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function setPracticeAdminSignedIn(signedIn: boolean): void {
-  try {
-    if (signedIn) localStorage.setItem(STORAGE_PRACTICE_ADMIN, 'true');
-    else localStorage.removeItem(STORAGE_PRACTICE_ADMIN);
-  } catch {
-    // ignore
   }
 }
 
@@ -152,7 +126,7 @@ export function deleteEventTemplate(templateId: string): EventTemplate[] {
 }
 
 // =========================================================================
-// BroadcastChannel + localStorage Real-Time Sync for Practice Mode
+// BroadcastChannel + localStorage Cache & Live Supabase Sync
 // =========================================================================
 type RoomListener = (state: RoomState) => void;
 const localListeners = new Map<string, Set<RoomListener>>();
@@ -187,7 +161,9 @@ export function loadRoom(code: string): RoomState | null {
   try {
     const raw = localStorage.getItem(`${STORAGE_ROOM_PREFIX}${code.toUpperCase()}`);
     if (!raw) return null;
-    return JSON.parse(raw) as RoomState;
+    const parsed = JSON.parse(raw) as RoomState;
+    if ((parsed.mode as string) !== 'live') return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -206,8 +182,8 @@ export function persistAndBroadcastRoom(state: RoomState): RoomState {
   if (listeners) listeners.forEach((fn) => fn(stamped));
   getChannel(key)?.postMessage({ type: 'ROOM_UPDATE', state: stamped });
 
-  // Best-effort sync to Supabase room_state table when running in live mode
-  if (stamped.mode === 'live' && isSupabaseConfigured) {
+  // Best-effort sync to Supabase rooms table when configured
+  if (isSupabaseConfigured) {
     const client = getSupabaseClient();
     if (client) {
       client
@@ -292,7 +268,7 @@ export function createLineupFromTemplate(template: EventTemplate): QuestLineupIt
 
 export function createRoom(params: {
   title: string;
-  mode: RoomMode;
+  mode?: RoomMode;
   teamCount?: number;
   template?: EventTemplate;
   hostUserId?: string;
@@ -315,8 +291,8 @@ export function createRoom(params: {
     id: generateId('room'),
     code,
     title: params.title.trim() || 'SIDEQUEST Live Event',
-    mode: params.mode,
-    hostUserId: params.hostUserId ?? 'practice-host',
+    mode: 'live',
+    hostUserId: params.hostUserId ?? '',
     stage: 'lobby',
     locked: false,
     revealUpcomingQuests: false,
@@ -335,40 +311,6 @@ export function createRoom(params: {
     updatedAt: Date.now(),
   };
   return persistAndBroadcastRoom(room);
-}
-
-export function simulatePilotParticipants(room: RoomState, count = 40): RoomState {
-  const existingSim = room.players.filter((p) => p.isSimulated).length;
-  const toCreate = Math.max(0, count - existingSim);
-  const now = Date.now();
-  const newPlayers: Player[] = Array.from({ length: toCreate }, (_, i) => {
-    const name = SIM_NAMES[(existingSim + i) % SIM_NAMES.length] + (existingSim + i >= SIM_NAMES.length ? ` ${existingSim + i + 1}` : '');
-    const team = room.teams.length > 0 ? room.teams[(existingSim + i) % room.teams.length] : null;
-    return {
-      id: generateId('sim'),
-      name,
-      teamId: team?.id ?? null,
-      connected: true,
-      ready: true,
-      joinedAt: now + i,
-      lastSeenAt: now,
-      isSimulated: true,
-    };
-  });
-  return persistAndBroadcastRoom({
-    ...room,
-    players: [...room.players, ...newPlayers],
-  });
-}
-
-export function createDemoRoomWith40Players(): RoomState {
-  const room = createRoom({
-    title: 'College Fest Pilot (Practice)',
-    mode: 'practice',
-    teamCount: 5,
-    template: BUILT_IN_TEMPLATES[0],
-  });
-  return simulatePilotParticipants(room, 40);
 }
 
 // =========================================================================

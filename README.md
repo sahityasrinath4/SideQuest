@@ -2,7 +2,7 @@
 
 > **Life isn’t on the syllabus.** · *Think. Play. Level up.*
 
-SIDEQUEST is a modular, real-time multiplayer college game show web application designed for auditoriums, college fests, and team days. Built with React, TypeScript, Vite, Tailwind CSS, and Supabase (with an instant browser-local **Practice Mode**).
+SIDEQUEST is a modular, real-time multiplayer college game show web application designed for auditoriums, college fests, and team days. Built with React, TypeScript, Vite, Tailwind CSS, and Supabase.
 
 ## Included First-Edition Quests (Modular Registry)
 
@@ -38,10 +38,9 @@ See [`ADDING_NEW_GAMES.md`](./ADDING_NEW_GAMES.md) to add new quest modules with
    - `VITE_BASE_PATH` (e.g. `/SIDEQUEST/` — must match exact repo name and case)
 8. Under **Settings → Pages**, set Source to **GitHub Actions**.
 
-## Practice Mode vs. Live Mode
+## Live Hosting Requirements
 
-- **Practice Mode** uses `localStorage` + `BroadcastChannel` for instant same-browser multi-tab sync (Host Console + Common Display + Player Tab) and includes a 40-player / 5-team pilot simulator. It is strictly for local testing and demos.
-- **Live Mode** requires `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` and enforces `app_admins`, RLS policies, and RPC validation server-side.
+- Hosting and live multiplayer require `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, with `app_admins`, RLS policies, and RPC validation enforced server-side.
 
 ## Security Notes
 

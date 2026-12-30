@@ -69,7 +69,6 @@ import {
   saveEventTemplate,
   setActiveQuestPhase,
   setRoomStage,
-  simulatePilotParticipants,
   skipQuestInLineup,
   subscribeToRoom,
   toggleQuestPause,
@@ -78,7 +77,6 @@ import {
   updateScoringSettings,
   updateTeam,
   validateTeamsForQuest,
-  isPracticeAdminSignedIn,
 } from '../services/gameStore';
 import { getSupabaseClient, isSupabaseConfigured, verifyHostAdmin } from '../services/supabaseClient';
 
@@ -128,19 +126,17 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
   const [lbL3Hint, setLbL3Hint] = useState('');
   const [lbErrors, setLbErrors] = useState<string[]>([]);
   const [previewQuestId, setPreviewQuestId] = useState<string | null>(null);
-  const [soloPreviewOpen, setSoloPreviewOpen] = useState(true);
-  const [previewPlayerId, setPreviewPlayerId] = useState<string>('');
   const [bankQuestId, setBankQuestId] = useState<string>('find-your-fit');
   const [bankFitCat, setBankFitCat] = useState<string>('All');
   const [hostAuthStatus, setHostAuthStatus] = useState<'checking' | 'allowed' | 'denied'>(() =>
-    isSupabaseConfigured ? 'checking' : (isPracticeAdminSignedIn() ? 'allowed' : 'denied')
+    isSupabaseConfigured ? 'checking' : 'denied'
   );
 
   useEffect(() => {
     let active = true;
     const client = getSupabaseClient();
     if (!client) {
-      setHostAuthStatus(isPracticeAdminSignedIn() ? 'allowed' : 'denied');
+      setHostAuthStatus('denied');
       return;
     }
     (async () => {
@@ -193,7 +189,7 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
         </div>
         <h1 className="text-3xl font-display font-extrabold">Host sign-in required</h1>
         <p className="text-sm text-[#282339]/75 max-w-sm">
-          Only the authorised host can access the Host Console or Practice Demo rooms.
+          Only the authorised host can access the Host Console.
         </p>
         <button type="button" onClick={() => navigate('#/login')} className="sq-btn bg-[#7655B5] text-white px-5 py-2.5">
           Go to Host Login
@@ -534,43 +530,6 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
     return 90;
   };
 
-  const getRecommendedPlayerId = (): string | null => {
-    if (!room.activeQuestState) return room.players[0]?.id ?? null;
-    const qid = room.activeQuestState.questId;
-    const data = room.activeQuestState.data as Record<string, unknown>;
-    if (qid === 'picture-perfect') {
-      const idx = Number(data.activeTeamIndex ?? 0);
-      const team = room.teams[idx];
-      const commId = typeof data.currentCommunicatorId === 'string' ? data.currentCommunicatorId : null;
-      if (room.activeQuestState.phase === 'active' && team) {
-        const guesses = (data.currentGuesses as Record<string, string> | undefined) ?? {};
-        const pendingGuesser = room.players.find(
-          (p) => p.teamId === team.id && p.id !== commId && !guesses[p.id]
-        );
-        if (pendingGuesser) return pendingGuesser.id;
-      }
-      if (commId) return commId;
-      return team ? (room.players.find((p) => p.teamId === team.id)?.id ?? null) : null;
-    }
-    if (qid === 'bad-ideas-inc') {
-      const order = Array.isArray(data.pitchOrder) ? (data.pitchOrder as string[]) : room.teams.map((t) => t.id);
-      const activeTeamId = order[Number(data.activeTeamIndex ?? 0)] ?? order[0];
-      const teamPlayer = room.players.find((p) => p.teamId === activeTeamId);
-      if (teamPlayer) return teamPlayer.id;
-    }
-    if (qid === 'the-last-bell') {
-      const team = room.teams[0];
-      const member = team ? room.players.find((p) => p.teamId === team.id) : null;
-      if (member) return member.id;
-    }
-    return room.players[0]?.id ?? null;
-  };
-
-  const previewPlayer =
-    room.players.find((p) => p.id === previewPlayerId) ??
-    room.players[0] ??
-    null;
-
   return (
     <div className="min-h-screen bg-white text-[#282339] flex flex-col">
       {/* Host Header */}
@@ -584,8 +543,8 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               <span className="font-mono text-sm px-2.5 py-1 rounded-lg border-2 border-[#282339] bg-[#D9ED9D] tracking-widest">
                 {room.code}
               </span>
-              <span className={`px-2 py-1 rounded-lg border-2 border-[#282339] ${room.mode === 'practice' ? 'bg-[#FAF0B8]' : 'bg-[#DCEAF9]'}`}>
-                {room.mode === 'practice' ? 'Practice Mode' : 'Live Mode'}
+              <span className="px-2 py-1 rounded-lg border-2 border-[#282339] bg-[#DCEAF9]">
+                Live Mode
               </span>
             </div>
           </div>
@@ -789,106 +748,6 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                   completeQuest={handleCompleteQuest}
                   isHost
                 />
-
-                {/* Practice Mode Inline Solo Player Simulator */}
-                {room.mode === 'practice' && (
-                  <div className="sq-card p-5 space-y-4 bg-[#F3F1F7]">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-[#7655B5]">
-                          Practice Mode · Play Solo
-                        </p>
-                        <h3 className="font-display font-extrabold text-lg">
-                          Player Phone Preview
-                        </h3>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {room.players.length > 0 && (
-                          <>
-                            <select
-                              value={previewPlayer?.id ?? ''}
-                              onChange={(e) => setPreviewPlayerId(e.target.value)}
-                              className="sq-input py-1.5 px-2.5 text-xs w-auto min-w-[190px] bg-white"
-                              aria-label="Choose player to play as"
-                            >
-                              {room.teams.map((team) => {
-                                const members = room.players.filter((p) => p.teamId === team.id);
-                                if (members.length === 0) return null;
-                                return (
-                                  <optgroup key={team.id} label={team.name}>
-                                    {members.map((m) => (
-                                      <option key={m.id} value={m.id}>
-                                        {m.name}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                );
-                              })}
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const rec = getRecommendedPlayerId();
-                                if (rec) setPreviewPlayerId(rec);
-                              }}
-                              className="sq-btn bg-[#D9ED9D] px-3 py-1.5 text-xs"
-                            >
-                              Active Turn Player
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setSoloPreviewOpen((v) => !v)}
-                          className="sq-btn bg-white px-3 py-1.5 text-xs"
-                        >
-                          {soloPreviewOpen ? 'Hide Phone' : 'Show Phone'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {soloPreviewOpen && (
-                      room.players.length === 0 ? (
-                        <div className="sq-card-flat p-5 text-center space-y-3 bg-white">
-                          <p className="text-sm font-medium text-[#282339]/80">
-                            No players in this practice room yet. Add demo players so you can test every quest solo!
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRoom((prev) => (prev ? simulatePilotParticipants(prev, 10) : prev));
-                              showToast('Added 10 practice players.');
-                            }}
-                            className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-xs"
-                          >
-                            <Users className="w-4 h-4" /> Add 10 Practice Players
-                          </button>
-                        </div>
-                      ) : previewPlayer ? (
-                        <div className="max-w-md mx-auto w-full bg-white rounded-3xl border-4 border-[#282339] p-4 shadow-[6px_6px_0px_#282339]">
-                          <div className="flex items-center justify-between text-xs font-bold mb-3 pb-2 border-b-2 border-[#282339]/10">
-                            <span className="truncate">Playing as: {previewPlayer.name}</span>
-                            <span className="text-[#7655B5] shrink-0">
-                              {room.teams.find((t) => t.id === previewPlayer.teamId)?.name ?? 'No Team'}
-                            </span>
-                          </div>
-                          <activeMod.PlayerView
-                            key={previewPlayer.id}
-                            room={room}
-                            lineupItem={activeItem}
-                            questState={room.activeQuestState}
-                            currentPlayer={previewPlayer}
-                            updateQuestData={updateActiveQuestData}
-                            setQuestPhase={handleSetQuestPhase}
-                            updateQuestState={handleUpdateQuestState}
-                            pauseOrResumeTimer={handlePauseOrResumeTimer}
-                            completeQuest={handleCompleteQuest}
-                          />
-                        </div>
-                      ) : null
-                    )}
-                  </div>
-                )}
               </div>
             )}
 
@@ -1109,19 +968,6 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                   <Shuffle className="w-4 h-4" />
                   Shuffle Players Into Teams
                 </button>
-                {room.mode === 'practice' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoom(simulatePilotParticipants(room, 40));
-                      showToast('Simulated 40 pilot participants across teams.');
-                    }}
-                    className="sq-btn w-full bg-[#FAF0B8] py-2.5 text-sm"
-                  >
-                    <Users className="w-4 h-4" />
-                    Simulate 40 Players
-                  </button>
-                )}
               </div>
             </div>
 

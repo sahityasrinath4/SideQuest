@@ -132,7 +132,7 @@ const testRoom: RoomState = {
   id: 'r1',
   code: 'TEST99',
   title: 'Test Room',
-  mode: 'practice',
+  mode: 'live',
   hostUserId: 'h1',
   stage: 'quest_active',
   locked: false,
