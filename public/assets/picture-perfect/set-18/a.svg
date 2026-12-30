@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#E0F7FA"/>
+
+    <rect x="0" y="255" width="400" height="145" fill="#2A9D8F" stroke="#282339" stroke-width="5"/>
+    <line x1="0" y1="315" x2="400" y2="315" stroke="#FFFFFF" stroke-width="6"/>
+    <line x1="200" y1="255" x2="200" y2="400" stroke="#FFFFFF" stroke-width="6"/>
+    <!-- Flamingo -->
+    <line x1="168" y1="255" x2="168" y2="345" stroke="#282339" stroke-width="7"/>
+    <line x1="186" y1="255" x2="215" y2="305" stroke="#282339" stroke-width="7"/>
+    <ellipse cx="176" cy="235" rx="54" ry="38" fill="#FF85A1" stroke="#282339" stroke-width="6"/>
+    <path d="M196,214 Q238,162 204,118" fill="none" stroke="#FF85A1" stroke-width="24" stroke-linecap="round"/>
+    <circle cx="204" cy="112" r="24" fill="#FF85A1" stroke="#282339" stroke-width="5"/>
+    <polygon points="222,108 250,118 220,126" fill="#282339"/>
+    <circle cx="208" cy="108" r="4" fill="#282339"/>
+    <!-- Visor -->
+    <path d="M182,98 L244,98 Q242,88 185,88 Z" fill="#3A86FF" stroke="#282339" stroke-width="4"/>
+    <!-- Tennis Racket -->
+    <line x1="232" y1="224" x2="296" y2="174" stroke="#282339" stroke-width="10" stroke-linecap="round"/>
+    <ellipse cx="322" cy="152" rx="34" ry="42" fill="#FFFFFF" stroke="#FFE047" stroke-width="10" transform="rotate(38 322 152)"/>
+    <circle cx="305" cy="245" r="16" fill="#D9ED9D" stroke="#282339" stroke-width="4"/>
+    
+</svg>

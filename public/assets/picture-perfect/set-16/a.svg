@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#FAF0B8"/>
+
+    <polygon points="0,35 65,92 130,35 195,92 260,35 325,92 400,35 400,0 0,0" fill="#4ECDC4" stroke="#282339" stroke-width="5"/>
+    <!-- Yoga Mat -->
+    <polygon points="45,342 355,342 330,288 70,288" fill="#7655B5" stroke="#282339" stroke-width="6"/>
+    <!-- Sloth sitting -->
+    <ellipse cx="195" cy="245" rx="66" ry="58" fill="#B0937D" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="195" cy="252" rx="42" ry="38" fill="#E6D5C3"/>
+    <circle cx="195" cy="162" r="52" fill="#B0937D" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="195" cy="168" rx="40" ry="32" fill="#FAF0E6"/>
+    <ellipse cx="176" cy="164" rx="14" ry="11" fill="#6D4C41"/><ellipse cx="214" cy="164" rx="14" ry="11" fill="#6D4C41"/>
+    <path d="M168,164 Q176,170 184,164 M206,164 Q214,170 222,164" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="195" cy="176" r="7" fill="#282339"/>
+    <!-- Headband -->
+    <rect x="148" y="132" width="94" height="14" rx="6" fill="#E63946" stroke="#282339" stroke-width="4"/>
+    <rect x="305" y="245" width="38" height="72" rx="8" fill="#47B5FF" stroke="#282339" stroke-width="5"/><rect x="315" y="232" width="18" height="14" rx="3" fill="#282339"/>
+    
+</svg>

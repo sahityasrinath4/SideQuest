@@ -83,6 +83,7 @@ const FitHostView: React.FC<QuestContextProps> = ({
   questState,
   updateQuestData,
   setQuestPhase,
+  updateQuestState,
   completeQuest,
 }) => {
   const state = questState.data as unknown as FitState;
@@ -96,7 +97,7 @@ const FitHostView: React.FC<QuestContextProps> = ({
 
   const lockAndStartChallenges = () => {
     const now = Date.now();
-    updateQuestData((prev) => {
+    const dataUpdater = (prev: Record<string, unknown>) => {
       const s = prev as unknown as FitState;
       const selections = { ...s.selections };
       const assignedChallenges = { ...s.assignedChallenges };
@@ -126,8 +127,14 @@ const FitHostView: React.FC<QuestContextProps> = ({
         lockedSelections: true,
         challengePhaseStartedAt: now,
       };
-    });
-    setQuestPhase('challenge', challengeSec);
+    };
+
+    if (updateQuestState) {
+      updateQuestState({ dataUpdater, phase: 'challenge', timerDurationSec: challengeSec });
+    } else {
+      updateQuestData(dataUpdater);
+      setQuestPhase('challenge', challengeSec);
+    }
     sound.success();
   };
 
@@ -385,6 +392,10 @@ const FitPlayerView: React.FC<QuestContextProps> = ({
   const skipUsed = Boolean(state.skipUsedByTeam[teamId]);
 
   useEffect(() => {
+    setAnswerInput('');
+  }, [playerId, myChallenge?.id]);
+
+  useEffect(() => {
     if (myChallenge?.type === 'memory') {
       setMemoryVisible(true);
       const sec = myChallenge.memoryDisplaySec ?? 5;
@@ -393,6 +404,34 @@ const FitPlayerView: React.FC<QuestContextProps> = ({
     }
     return undefined;
   }, [myChallenge?.id, myChallenge?.type, myChallenge?.memoryDisplaySec]);
+
+  const assignMissingChallenge = () => {
+    if (!playerId || !teamId) return;
+    updateQuestData((prev) => {
+      const s = prev as unknown as FitState;
+      if (s.assignedChallenges[playerId]) return prev;
+      const used = new Set(
+        room.players
+          .filter((p) => p.teamId === teamId && p.id !== playerId)
+          .map((p) => s.selections[p.id])
+          .filter(Boolean)
+      );
+      const pickedCat = s.selections[playerId] ?? categories.find((c) => !used.has(c)) ?? categories[0];
+      const ch = pickChallenge(pickedCat, allChallenges);
+      return {
+        ...s,
+        selections: { ...s.selections, [playerId]: pickedCat },
+        assignedChallenges: { ...s.assignedChallenges, [playerId]: ch.id },
+      };
+    });
+  };
+
+  useEffect(() => {
+    if (questState.phase === 'challenge' && playerId && teamId && !mySub && !myChallenge) {
+      assignMissingChallenge();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questState.phase, playerId, teamId, mySub, myChallenge?.id]);
 
   if (!currentPlayer || !teamId) {
     return <p className="text-center text-sm font-medium p-6">Waiting for host to assign your team…</p>;
@@ -464,7 +503,18 @@ const FitPlayerView: React.FC<QuestContextProps> = ({
   }
 
   if (!myChallenge) {
-    return <div className="sq-card p-6 text-center text-sm">Loading your individual challenge…</div>;
+    return (
+      <div className="sq-card p-6 text-center space-y-3">
+        <p className="text-sm font-medium">Assigning your individual challenge…</p>
+        <button
+          type="button"
+          onClick={assignMissingChallenge}
+          className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-xs"
+        >
+          Assign My Challenge
+        </button>
+      </div>
+    );
   }
 
   const submitAnswer = (value: string) => {
@@ -674,9 +724,9 @@ export const findYourFitModule: QuestModule = {
   categories: ['Leadership', 'Teamwork', 'General Knowledge', 'Problem-solving'],
   skillsUnlocked: 'The first step in building an effective team is understanding our own capabilities and recognising where others are better suited.',
   estimatedDurationMin: 8,
-  minParticipants: 4,
+  minParticipants: 3,
   maxParticipants: 120,
-  teamSizeRequirement: 'Supports any team size (percentage-based fairness).',
+  teamSizeRequirement: 'Minimum 3 players per team (category selections match team size; percentage-based fairness).',
   visualIdentity: {
     pastelBg: '#F8DCD6',
     accentColor: '#7655B5',

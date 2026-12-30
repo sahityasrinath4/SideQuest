@@ -213,7 +213,7 @@ export const ConfettiBurst: React.FC<{ active: boolean; durationMs?: number }> =
 };
 
 // =========================================================================
-// Touch-Friendly Drawing Canvas (Lost in Transmission)
+// Touch-Friendly Drawing Canvas (Reusable Legacy Utility)
 // =========================================================================
 const PALETTE = ['#282339', '#7655B5', '#D9534F', '#2E86AB', '#2B9348', '#EAAE71', '#F06292'];
 

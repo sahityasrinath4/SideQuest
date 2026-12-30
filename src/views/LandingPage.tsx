@@ -4,17 +4,17 @@ import {
   Monitor,
   Smartphone,
   Laptop,
-  PlayCircle,
   Target,
   Palette,
   Lightbulb,
+  Camera,
   MessageSquare,
   Zap,
+  Bell,
   BookOpen,
 } from 'lucide-react';
 import { SidequestLogo } from '../components/SidequestLogo';
 import { getAllQuests } from '../engine/registry';
-import { createDemoRoomWith40Players } from '../services/gameStore';
 
 interface LandingPageProps {
   navigate: (hash: string) => void;
@@ -24,7 +24,9 @@ const ICON_MAP: Record<string, React.ReactNode> = {
   Target: <Target className="w-6 h-6" />,
   Palette: <Palette className="w-6 h-6" />,
   Lightbulb: <Lightbulb className="w-6 h-6" />,
+  Camera: <Camera className="w-6 h-6" />,
   MessageSquare: <MessageSquare className="w-6 h-6" />,
+  Bell: <Bell className="w-6 h-6" />,
   Zap: <Zap className="w-6 h-6" />,
 };
 
@@ -40,11 +42,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
       return;
     }
     navigate(`#/play/${code}`);
-  };
-
-  const handleLaunchPractice = () => {
-    const room = createDemoRoomWith40Players();
-    navigate(`#/host/${room.code}`);
   };
 
   return (
@@ -137,15 +134,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
                   className="text-[#282339] underline decoration-2 decoration-[#7655B5] underline-offset-4 hover:text-[#7655B5] cursor-pointer"
                 >
                   Host Login
-                </button>
-                <span className="text-[#282339]/30" aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={handleLaunchPractice}
-                  className="inline-flex items-center gap-1.5 text-[#7655B5] hover:underline underline-offset-4 cursor-pointer"
-                >
-                  <PlayCircle className="w-4 h-4" />
-                  Try Practice Mode (40-Player Demo)
                 </button>
               </div>
             </div>
@@ -259,7 +247,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
               <Smartphone className="w-8 h-8 text-[#282339]" />
               <h3 className="font-display font-extrabold text-xl">Player Phones</h3>
               <p className="text-sm text-[#282339]/80 leading-relaxed">
-                Scan the QR code and enter a name — no signup required. Claim categories, tap colour tokens, sketch drawings, vote anonymously, and reconnect seamlessly.
+                Scan the QR code and enter a name — no signup required. Claim categories, fill colour grids, spot exact picture matches, vote anonymously, and reconnect seamlessly.
               </p>
             </div>
           </div>
@@ -268,7 +256,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
             <div className="space-y-1">
               <h3 className="font-display font-extrabold text-xl">Ready to host your own event?</h3>
               <p className="text-sm text-[#282339]/75">
-                Deploy free on GitHub Pages + Supabase right from your browser, or test every quest right now in Practice Mode.
+                Sign in with your authorised host account to create live rooms or run private practice demos.
               </p>
             </div>
             <div className="flex flex-wrap gap-3 shrink-0">
@@ -282,10 +270,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ navigate }) => {
               </button>
               <button
                 type="button"
-                onClick={handleLaunchPractice}
+                onClick={() => navigate('#/login')}
                 className="sq-btn bg-[#D9ED9D] px-5 py-2.5 text-sm"
               >
-                Launch Practice Room
+                Host Login
               </button>
             </div>
           </div>

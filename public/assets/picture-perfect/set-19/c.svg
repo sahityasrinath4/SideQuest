@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#E8F5E9"/>
+
+    <rect x="40" y="38" width="320" height="128" rx="10" fill="#2F4858" stroke="#282339" stroke-width="6"/>
+    <circle cx="105" cy="95" r="24" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+    <path d="M270,122 L296,74 L322,122 Z" fill="none" stroke="#FFE047" stroke-width="4"/>
+    <!-- Koala -->
+    <circle cx="140" cy="148" r="28" fill="#9E9E9E" stroke="#282339" stroke-width="6"/>
+    <circle cx="260" cy="148" r="28" fill="#9E9E9E" stroke="#282339" stroke-width="6"/>
+    <circle cx="200" cy="170" r="52" fill="#B0BEC5" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="200" cy="186" rx="16" ry="20" fill="#37474F"/>
+    <!-- Goggles -->
+    <rect x="158" y="148" width="36" height="26" rx="8" fill="#FFB3C6" stroke="#282339" stroke-width="5"/>
+    <rect x="206" y="148" width="36" height="26" rx="8" fill="#FFB3C6" stroke="#282339" stroke-width="5"/>
+    <line x1="194" y1="160" x2="206" y2="160" stroke="#282339" stroke-width="5"/>
+    <!-- Lab Coat -->
+    <rect x="135" y="220" width="130" height="82" rx="16" fill="#FFFFFF" stroke="#282339" stroke-width="6"/>
+    <polygon points="176,228 200,240 176,252" fill="#E63946" stroke="#282339" stroke-width="4"/><polygon points="224,228 200,240 224,252" fill="#E63946" stroke="#282339" stroke-width="4"/>
+    <!-- Lab bench -->
+    <rect x="0" y="294" width="400" height="106" fill="#CFD8DC" stroke="#282339" stroke-width="6"/>
+    <!-- Flask 1 -->
+    <polygon points="62,294 90,235 110,235 138,294" fill="#7AE582" stroke="#282339" stroke-width="5"/>
+    <rect x="90" y="218" width="20" height="18" fill="#FFFFFF" stroke="#282339" stroke-width="4"/>
+    <circle cx="96" cy="202" r="7" fill="#7AE582" stroke="#282339" stroke-width="3"/>
+    <!-- Flask 2 -->
+    <rect x="280" y="232" width="44" height="62" rx="8" fill="#FFE047" stroke="#282339" stroke-width="5"/>
+    <circle cx="302" cy="212" r="8" fill="#FFE047" stroke="#282339" stroke-width="3"/>
+    
+</svg>

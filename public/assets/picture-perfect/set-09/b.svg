@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#F6EFE2"/>
+
+    <!-- Bookshelf background -->
+    <rect x="28" y="45" width="344" height="235" rx="8" fill="#E3C59B" stroke="#282339" stroke-width="5"/>
+    <rect x="44" y="65" width="30" height="90" fill="#E63946" stroke="#282339" stroke-width="4"/>
+    <rect x="78" y="75" width="26" height="80" fill="#457B9D" stroke="#282339" stroke-width="4"/>
+    <rect x="295" y="65" width="30" height="90" fill="#2A9D8F" stroke="#282339" stroke-width="4"/>
+    <rect x="329" y="80" width="28" height="75" fill="#F4A261" stroke="#282339" stroke-width="4"/>
+    <line x1="28" y1="158" x2="372" y2="158" stroke="#282339" stroke-width="6"/>
+    <!-- Owl -->
+    <ellipse cx="200" cy="222" rx="74" ry="86" fill="#9C7A5B" stroke="#282339" stroke-width="6"/>
+    <polygon points="145,115 162,82 182,112" fill="#9C7A5B" stroke="#282339" stroke-width="5"/>
+    <polygon points="255,115 238,82 218,112" fill="#9C7A5B" stroke="#282339" stroke-width="5"/>
+    <ellipse cx="200" cy="245" rx="48" ry="52" fill="#FFF8EC" stroke="#282339" stroke-width="4"/>
+    <rect x="152" y="142" width="40" height="34" rx="5" fill="#FFFFFF" stroke="#282339" stroke-width="5"/><rect x="208" y="142" width="40" height="34" rx="5" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <circle cx="172" cy="158" r="8" fill="#282339"/><circle cx="228" cy="158" r="8" fill="#282339"/>
+    <line x1="192" y1="158" x2="208" y2="158" stroke="#282339" stroke-width="5"/>
+    <polygon points="190,175 210,175 200,196" fill="#FF9F1C" stroke="#282339" stroke-width="4"/>
+    <!-- Desk -->
+    <rect x="0" y="295" width="400" height="105" fill="#B07D56" stroke="#282339" stroke-width="6"/>
+    <!-- Stack of books -->
+    <rect x="42" y="268" width="110" height="28" rx="4" fill="#7655B5" stroke="#282339" stroke-width="5"/>
+    <rect x="52" y="242" width="96" height="26" rx="4" fill="#FFE047" stroke="#282339" stroke-width="5"/>
+    <rect x="46" y="218" width="102" height="24" rx="4" fill="#457B9D" stroke="#282339" stroke-width="5"/>
+    <!-- Desk lamp -->
+    <line x1="330" y1="295" x2="330" y2="215" stroke="#282339" stroke-width="7"/>
+    <polygon points="288,225 372,225 352,188 308,188" fill="#2A9D8F" stroke="#282339" stroke-width="5"/>
+    <!-- Mug -->
+    <rect x="262" y="255" width="38" height="40" rx="6" fill="#F8DCD6" stroke="#282339" stroke-width="5"/>
+    <path d="M300,264 Q316,274 300,286" fill="none" stroke="#282339" stroke-width="5"/>
+    
+</svg>

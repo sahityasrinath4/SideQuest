@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#FFF0F3"/>
+
+    <!-- Chef hat -->
+    <rect x="160" y="72" width="80" height="36" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <circle cx="170" cy="64" r="22" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <circle cx="200" cy="52" r="26" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <circle cx="230" cy="64" r="22" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <!-- Octopus -->
+    <circle cx="200" cy="155" r="58" fill="#FF6B6B" stroke="#282339" stroke-width="6"/>
+    <circle cx="174" cy="148" r="12" fill="#FFFFFF" stroke="#282339" stroke-width="4"/><circle cx="174" cy="148" r="6" fill="#282339"/>
+    <circle cx="226" cy="148" r="12" fill="#FFFFFF" stroke="#282339" stroke-width="4"/><circle cx="226" cy="148" r="6" fill="#282339"/>
+    <path d="M184,178 Q200,192 216,178" fill="none" stroke="#282339" stroke-width="5" stroke-linecap="round"/>
+    <!-- Tentacles -->
+    <path d="M148,192 Q95,210 95,255" fill="none" stroke="#FF6B6B" stroke-width="20" stroke-linecap="round"/>
+    <path d="M252,192 Q305,210 305,255" fill="none" stroke="#FF6B6B" stroke-width="20" stroke-linecap="round"/>
+    <!-- Soup pot -->
+    <rect x="105" y="232" width="190" height="120" rx="22" fill="#457B9D" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="200" cy="232" rx="95" ry="22" fill="#FFD166" stroke="#282339" stroke-width="6"/>
+    <!-- Floating veggies -->
+    <circle cx="165" cy="232" r="12" fill="#2A9D8F" stroke="#282339" stroke-width="4"/>
+    <circle cx="232" cy="226" r="10" fill="#2A9D8F" stroke="#282339" stroke-width="4"/>
+    <circle cx="205" cy="240" r="8" fill="#FFFFFF" stroke="#282339" stroke-width="3"/>
+    <!-- Spoon -->
+    <line x1="255" y1="226" x2="318" y2="145" stroke="#B07D56" stroke-width="11" stroke-linecap="round"/>
+    <ellipse cx="322" cy="138" rx="18" ry="12" fill="#B07D56" stroke="#282339" stroke-width="4" transform="rotate(-48 322 138)"/>
+    
+</svg>

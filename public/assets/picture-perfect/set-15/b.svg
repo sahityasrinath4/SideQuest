@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#C9F0C1"/>
+
+    <circle cx="80" cy="70" r="35" fill="#FFE047" stroke="#282339" stroke-width="5"/>
+    <ellipse cx="200" cy="320" rx="185" ry="62" fill="#FFFFFF" stroke="#282339" stroke-width="6"/>
+    <path d="M40,320 Q200,275 360,320" fill="none" stroke="#7655B5" stroke-width="18"/>
+    <path d="M90,350 L310,350" fill="none" stroke="#7655B5" stroke-width="14"/>
+    <!-- Bear -->
+    <circle cx="152" cy="122" r="20" fill="#8D6E63" stroke="#282339" stroke-width="5"/>
+    <circle cx="248" cy="122" r="20" fill="#8D6E63" stroke="#282339" stroke-width="5"/>
+    <circle cx="200" cy="166" r="54" fill="#8D6E63" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="200" cy="182" rx="22" ry="16" fill="#D7CCC8" stroke="#282339" stroke-width="4"/>
+    <circle cx="182" cy="156" r="6" fill="#282339"/><circle cx="218" cy="156" r="6" fill="#282339"/>
+    <circle cx="200" cy="176" r="7" fill="#282339"/>
+    <!-- Sunhat -->
+    <ellipse cx="200" cy="122" rx="70" ry="14" fill="#FFE047" stroke="#282339" stroke-width="5"/>
+    <path d="M164,122 Q200,72 236,122 Z" fill="#FFE047" stroke="#282339" stroke-width="5"/>
+    <ellipse cx="200" cy="248" rx="64" ry="44" fill="#8D6E63" stroke="#282339" stroke-width="6"/>
+    <path d="M165,295 A42,42 0 0,0 249,295 Z" fill="#2A9D8F" stroke="#282339" stroke-width="5"/><path d="M174,295 A33,33 0 0,0 240,295 Z" fill="#FF4D6D"/>
+    <!-- Basket/cooler -->
+    <rect x="278" y="255" width="76" height="58" rx="10" fill="#457B9D" stroke="#282339" stroke-width="5"/>
+    <path d="M294,255 Q316,222 338,255" fill="none" stroke="#282339" stroke-width="5"/>
+    
+</svg>

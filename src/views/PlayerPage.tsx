@@ -13,6 +13,7 @@ import {
   savePlayerSession,
   setActiveQuestPhase,
   subscribeToRoom,
+  updateActiveQuestState,
 } from '../services/gameStore';
 
 interface PlayerPageProps {
@@ -230,7 +231,12 @@ export const PlayerPage: React.FC<PlayerPageProps> = ({ initialRoomCode = '', na
                 });
               });
             }}
-            setQuestPhase={(phase, sec) => setRoom(setActiveQuestPhase(room, phase, sec))}
+            setQuestPhase={(phase, sec) =>
+              setRoom((prev) => (prev ? setActiveQuestPhase(prev, phase, sec) : prev))
+            }
+            updateQuestState={(options) =>
+              setRoom((prev) => (prev ? updateActiveQuestState(prev, options) : prev))
+            }
             pauseOrResumeTimer={() => {}}
             completeQuest={() => {}}
           />

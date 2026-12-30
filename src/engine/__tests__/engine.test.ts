@@ -8,11 +8,25 @@ import {
 } from '../scoring';
 import { getAllQuests, getQuestsByCategory, registerQuest } from '../registry';
 import { registerAllQuests } from '../../quests';
-import { DEFAULT_SCENARIOS, validateScenario } from '../../data/plotTwistContent';
+import {
+  DEFAULT_LAST_BELL_PACKS,
+  distributeItemsDynamically,
+  isChallengeAnswerCorrect,
+  validateEscapeRoomPack,
+} from '../../data/lastBellContent';
+import {
+  computeLastBellResults,
+  lastBellModule,
+  manuallyUnlockTeamLock,
+  reassignDisconnectedClues,
+  type LastBellState,
+} from '../../quests/the-last-bell';
+import { MIN_TEAM_SIZE, validateTeamsForQuest } from '../../services/gameStore';
 import { DEFAULT_FIT_CHALLENGES, FIT_CATEGORIES } from '../../data/fitContent';
 import { DEFAULT_CHAOS_TASKS } from '../../data/chaosContent';
 import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS } from '../../data/badIdeasContent';
-import { DEFAULT_TRANSMISSION_PROMPTS } from '../../data/transmissionContent';
+import { DEFAULT_PICTURE_PERFECT_SETS } from '../../data/picturePerfectContent';
+import type { RoomState } from '../types';
 
 // 1. Dynamic XP scaling
 assert.deepEqual(getRankXpTable(5), [100, 80, 60, 40, 20]);
@@ -66,18 +80,138 @@ for (const cat of FIT_CATEGORIES) {
 assert.ok(DEFAULT_CHAOS_TASKS.length >= 30, 'Need at least 30 Colour Chaos tasks');
 assert.ok(DEFAULT_BAD_IDEAS.length >= 30, 'Need at least 30 Bad Ideas products');
 assert.ok(DEFAULT_PITCH_TWISTS.length >= 30, 'Need at least 30 Pitch Plot Twists');
-assert.ok(DEFAULT_TRANSMISSION_PROMPTS.length >= 30, 'Need at least 30 Transmission prompts');
-assert.ok(DEFAULT_SCENARIOS.length >= 3, 'Need at least 3 Plot Twist scenarios');
-
-// 6. All scenarios pass validation
-for (const scn of DEFAULT_SCENARIOS) {
-  const errs = validateScenario(scn);
-  assert.deepEqual(errs, [], `Scenario ${scn.id} failed validation: ${errs.join(', ')}`);
+assert.ok(DEFAULT_PICTURE_PERFECT_SETS.length >= 20, 'Need at least 20 Picture Perfect image sets');
+const ppSetIds = new Set<string>();
+for (const ppSet of DEFAULT_PICTURE_PERFECT_SETS) {
+  assert.ok(!ppSetIds.has(ppSet.id), `Duplicate Picture Perfect set ID: ${ppSet.id}`);
+  ppSetIds.add(ppSet.id);
+  assert.equal(ppSet.options.length, 4, `Set ${ppSet.id} must have exactly 4 images`);
+  const optIds = new Set(ppSet.options.map((o) => o.id));
+  const optUrls = new Set(ppSet.options.map((o) => o.imageUrl));
+  assert.equal(optIds.size, 4, `Set ${ppSet.id} has duplicate image IDs`);
+  assert.equal(optUrls.size, 4, `Set ${ppSet.id} has duplicate image URLs`);
 }
+assert.ok(DEFAULT_LAST_BELL_PACKS.length >= 5, 'Need at least 5 Last Bell escape room packs');
+
+// 6. All Last Bell puzzle packs pass validation + verify dynamic distribution (3, 4, 5, 8, 10 players)
+for (const pack of DEFAULT_LAST_BELL_PACKS) {
+  const errs = validateEscapeRoomPack(pack);
+  assert.deepEqual(errs, [], `Pack ${pack.id} failed validation: ${errs.join(', ')}`);
+  for (const ch of pack.lock2.challenges) {
+    assert.ok(isChallengeAnswerCorrect(ch, ch.answer.toLowerCase()), `Case-insensitive check failed for ${ch.id}`);
+  }
+}
+
+const sampleClues = DEFAULT_LAST_BELL_PACKS[0].lock1.clues; // 8 clues
+const dist3 = distributeItemsDynamically(sampleClues, ['p1', 'p2', 'p3'], 0);
+assert.deepEqual([dist3.p1.length, dist3.p2.length, dist3.p3.length], [3, 3, 2], 'Team of 3 must get [3, 3, 2]');
+assert.equal(new Set([...dist3.p1, ...dist3.p2, ...dist3.p3]).size, 8, 'All 8 clues preserved for team of 3');
+
+const dist5 = distributeItemsDynamically(sampleClues, ['p1', 'p2', 'p3', 'p4', 'p5'], 0);
+assert.deepEqual(Object.values(dist5).map((a) => a.length), [2, 2, 2, 1, 1], 'Team of 5 must get [2, 2, 2, 1, 1]');
+
+const dist8 = distributeItemsDynamically(sampleClues, ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'], 0);
+assert.ok(Object.values(dist8).every((a) => a.length === 1), 'Team of 8 gets 1 clue each');
+
+const dist10 = distributeItemsDynamically(sampleClues, ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10'], 0);
+assert.ok(Object.values(dist10).every((a) => a.length === 1), 'Team of 10 all receive supporting clue packets');
+
+// 6b. Minimum 3-member team guard + Last Bell unequal/disconnected/escape ranking tests
+const mkPlayers = (teamId: string, count: number, prefix: string, offlineLast = false) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `${prefix}_${i}`,
+    name: `${prefix} ${i}`,
+    teamId,
+    connected: offlineLast && i === count - 1 ? false : true,
+    ready: true,
+    joinedAt: 1,
+    lastSeenAt: 1,
+  }));
+
+const testRoom: RoomState = {
+  id: 'r1',
+  code: 'TEST99',
+  title: 'Test Room',
+  mode: 'practice',
+  hostUserId: 'h1',
+  stage: 'quest_active',
+  locked: false,
+  revealUpcomingQuests: false,
+  teams: [
+    { id: 'tA', name: 'Team 1', color: '#D9ED9D', symbol: '▲', order: 0 },
+    { id: 'tB', name: 'Team 2', color: '#DCEAF9', symbol: '●', order: 1 },
+    { id: 'tC', name: 'Team 3', color: '#FAF0B8', symbol: '★', order: 2 },
+  ],
+  players: [
+    ...mkPlayers('tA', 3, 'a', true), // 3 players (1 disconnected)
+    ...mkPlayers('tB', 5, 'b'),       // 5 players
+    ...mkPlayers('tC', 8, 'c'),       // 8 players (unequal team sizes!)
+  ],
+  lineup: [],
+  activeQuestInstanceId: 'qi1',
+  activeQuestState: null,
+  scoringSettings: { maxRankXp: 100, minRankXp: 20 },
+  transactions: [],
+  completedQuests: [],
+  finaleRevealStep: 0,
+  customContent: {},
+  disabledQuestIds: [],
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+assert.equal(MIN_TEAM_SIZE, 3);
+assert.equal(validateTeamsForQuest(testRoom, 3).ok, true);
+assert.equal(
+  validateTeamsForQuest({ ...testRoom, players: [...mkPlayers('tA', 2, 'a'), ...mkPlayers('tB', 5, 'b'), ...mkPlayers('tC', 4, 'c')] }, 3).ok,
+  false,
+  'Must block start when any team has < 3 members'
+);
+
+const initialLb = lastBellModule.createInitialState(testRoom, {
+  instanceId: 'qi1',
+  questId: 'the-last-bell',
+  order: 0,
+  status: 'active',
+  rounds: 3,
+  config: lastBellModule.defaultConfig,
+  scoringWeights: lastBellModule.defaultScoringWeights,
+}) as unknown as LastBellState;
+
+// Verify 3-member team receives ALL 8 clues
+const tAClues = new Set(Object.values(initialLb.teamProgress.tA.lock1ClueAssignments).flat());
+assert.equal(tAClues.size, 8, 'Team of 3 must receive every single clue');
+
+// Reassign disconnected player's clues onto active players
+const reassigned = reassignDisconnectedClues(initialLb, testRoom, 'tA');
+assert.equal(reassigned.teamProgress.tA.lock1ClueAssignments.a_2, undefined, 'Offline player should not hold unique clues');
+const activeCluesAfter = new Set(Object.values(reassigned.teamProgress.tA.lock1ClueAssignments).flat());
+assert.equal(activeCluesAfter.size, 8, 'Active teammates must still hold all 8 clues');
+
+// Manual unlock increments locks with audit history and escapes at Lock 3
+let progState = manuallyUnlockTeamLock(reassigned, testRoom, 'tA');
+progState = manuallyUnlockTeamLock(progState, testRoom, 'tA');
+progState = manuallyUnlockTeamLock(progState, testRoom, 'tA');
+assert.equal(progState.teamProgress.tA.escaped, true);
+assert.equal(progState.teamProgress.tA.auditLog.length, 4);
+
+// Ranking: Escaped team beats unfinished teams; unfinished rank by locks then mini-challenges
+progState.teamProgress.tB.completedLocks = 1;
+progState.teamProgress.tB.lock2SolvedChallengeIds = ['p1-logic', 'p1-visual'];
+progState.teamProgress.tC.completedLocks = 1;
+progState.teamProgress.tC.lock2SolvedChallengeIds = ['p1-logic'];
+const lbRank = computeLastBellResults(progState, testRoom);
+assert.equal(lbRank[0].teamId, 'tA');
+assert.equal(lbRank[1].teamId, 'tB');
+assert.equal(lbRank[2].teamId, 'tC');
 
 // 7. Central Quest Registry & modular extensibility
 registerAllQuests();
 assert.equal(getAllQuests().length, 5);
+assert.ok(getAllQuests().some((q) => q.id === 'picture-perfect'), 'Picture Perfect must be registered');
+assert.ok(!getAllQuests().some((q) => q.id === 'lost-in-transmission'), 'Lost in Transmission must be replaced');
+assert.ok(getAllQuests().some((q) => q.id === 'the-last-bell'), 'The Last Bell must be registered');
+assert.ok(!getAllQuests().some((q) => q.id === 'the-plot-twist'), 'The Plot Twist must be replaced');
 assert.ok(getQuestsByCategory('Communication').length >= 3);
 assert.ok(getQuestsByCategory('Leadership').length >= 2);
 registerQuest({

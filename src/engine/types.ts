@@ -168,6 +168,11 @@ export interface QuestContextProps {
   currentPlayer?: Player | null;
   updateQuestData: (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => void;
   setQuestPhase: (phase: string, timerDurationSec?: number | null) => void;
+  updateQuestState?: (options: {
+    dataUpdater?: (prev: Record<string, unknown>) => Record<string, unknown>;
+    phase?: string;
+    timerDurationSec?: number | null;
+  }) => void;
   pauseOrResumeTimer: () => void;
   completeQuest: (results: Omit<QuestResultRow, 'awardedXp'>[]) => void;
   simulateAction?: (actionType: string) => void;

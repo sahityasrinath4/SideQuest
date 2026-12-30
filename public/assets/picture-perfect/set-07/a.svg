@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#C8EEFF"/>
+
+    <circle cx="330" cy="65" r="36" fill="#FFE169" stroke="#282339" stroke-width="5"/>
+    <path d="M0,255 Q50,242 100,255 T200,255 T300,255 T400,255 L400,400 L0,400 Z" fill="#47B5FF" stroke="#282339" stroke-width="5"/>
+    <path d="M25,295 Q85,285 145,295 M255,325 Q315,315 375,325 M95,355 Q155,345 215,355" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+    <!-- Swim ring -->
+    <ellipse cx="200" cy="268" rx="115" ry="42" fill="#FF6B6B" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="200" cy="268" rx="58" ry="18" fill="#47B5FF" stroke="#282339" stroke-width="5"/>
+    <!-- Side stripes on ring -->
+    <path d="M115,250 L138,266 M285,250 L262,266 M140,301 L156,283 M260,301 L244,283" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
+    <!-- Duck body & head -->
+    <ellipse cx="200" cy="238" rx="68" ry="52" fill="#FFE047" stroke="#282339" stroke-width="6"/>
+    <circle cx="200" cy="155" r="56" fill="#FFE047" stroke="#282339" stroke-width="6"/>
+    <ellipse cx="200" cy="176" rx="22" ry="12" fill="#FF9233" stroke="#282339" stroke-width="5"/>
+    <rect x="155" y="138" width="38" height="22" rx="6" fill="#282339"/><rect x="207" y="138" width="38" height="22" rx="6" fill="#282339"/><line x1="193" y1="146" x2="207" y2="146" stroke="#282339" stroke-width="5"/><line x1="162" y1="144" x2="178" y2="144" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><line x1="214" y1="144" x2="230" y2="144" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <!-- Lifeguard visor / cap -->
+    <path d="M148,125 Q200,82 252,125 Z" fill="#E63946" stroke="#282339" stroke-width="5"/>
+    <path d="M140,125 L268,125 Q275,138 250,138 L145,138 Z" fill="#E63946" stroke="#282339" stroke-width="5"/>
+    <!-- Whistle string -->
+    <path d="M168,200 Q200,248 232,200" fill="none" stroke="#282339" stroke-width="4"/>
+    <circle cx="200" cy="230" r="10" fill="#E6E6EA" stroke="#282339" stroke-width="4"/>
+    <!-- Umbrella / drink on float -->
+    <rect x="65" y="195" width="38" height="58" rx="6" fill="#7AE582" stroke="#282339" stroke-width="5"/>
+    <line x1="84" y1="195" x2="98" y2="162" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="65" cy="195" r="12" fill="#FFE169" stroke="#282339" stroke-width="4"/>
+    
+</svg>

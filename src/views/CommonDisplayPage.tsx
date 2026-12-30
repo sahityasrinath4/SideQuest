@@ -185,7 +185,13 @@ export const CommonDisplayPage: React.FC<CommonDisplayPageProps> = ({ roomCode }
                 Quest Complete
               </p>
               <h1 className="text-4xl sm:text-6xl font-display font-extrabold">
-                {getQuestModule(latestCompleted.questId)?.name} Results
+                {getQuestModule(latestCompleted.questId)?.name ??
+                  (latestCompleted.questId === 'lost-in-transmission'
+                    ? 'Lost in Transmission'
+                    : latestCompleted.questId === 'the-plot-twist'
+                      ? 'The Plot Twist'
+                      : latestCompleted.questId)}{' '}
+                Results
               </h1>
             </div>
 
@@ -229,6 +235,23 @@ export const CommonDisplayPage: React.FC<CommonDisplayPageProps> = ({ roomCode }
               <p className="text-2xl sm:text-3xl font-display font-extrabold leading-snug max-w-4xl mx-auto">
                 “{latestCompleted.skillUnlocked}”
               </p>
+              {latestCompleted.questId === 'picture-perfect' && (
+                <p className="text-base font-medium text-[#282339]/80 pt-2 border-t-2 border-[#282339]/15 max-w-3xl mx-auto">
+                  Host reflection: “What details did you assume were obvious, but your teammates interpreted differently?”
+                </p>
+              )}
+              {latestCompleted.questId === 'the-last-bell' && (
+                <div className="flex flex-wrap justify-center gap-2.5 pt-3 border-t-2 border-[#282339]/15">
+                  {['Collaboration', 'Delegation', 'Critical Thinking'].map((skill) => (
+                    <span
+                      key={skill}
+                      className="px-3.5 py-1.5 rounded-xl border-2 border-[#282339] bg-[#D9ED9D] font-display font-extrabold text-sm"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

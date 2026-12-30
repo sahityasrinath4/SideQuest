@@ -1,18 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, Check, Megaphone, Play, Vote, Zap } from 'lucide-react';
 import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS, type BadIdeaProduct, type PitchPlotTwist } from '../../data/badIdeasContent';
 import { computeCompetitionRanks } from '../../engine/scoring';
-import type { QuestContextProps, QuestModule } from '../../engine/types';
+import type { QuestContextProps, QuestModule, RoomState } from '../../engine/types';
 import { sound } from '../../engine/sound';
 
 interface BadIdeasState {
   productsByTeam: Record<string, BadIdeaProduct>;
   twistsByTeam: Record<string, PitchPlotTwist>;
+  pitchOrder?: string[]; // randomized team ID order for stage presentations
   activeTeamIndex: number;
   twistRevealed: boolean;
   pitchedTeamIds: string[];
   votes: Record<string, string>; // voterPlayerId -> targetTeamId
   votesRevealed: boolean;
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function getPitchOrder(state: BadIdeasState, room: RoomState): string[] {
+  const validTeamIds = new Set(room.teams.map((t) => t.id));
+  const existing = (state.pitchOrder ?? []).filter((id) => validTeamIds.has(id));
+  const missing = room.teams.map((t) => t.id).filter((id) => !existing.includes(id));
+  return existing.length > 0 ? [...existing, ...missing] : room.teams.map((t) => t.id);
+}
+
+function getActiveTeam(state: BadIdeasState, room: RoomState) {
+  const order = getPitchOrder(state, room);
+  const activeId = order[state.activeTeamIndex] ?? order[0];
+  return room.teams.find((t) => t.id === activeId) ?? room.teams[0];
 }
 
 function computeBadIdeasResults(state: BadIdeasState, room: QuestContextProps['room']) {
@@ -45,23 +68,58 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
   questState,
   updateQuestData,
   setQuestPhase,
+  updateQuestState,
   completeQuest,
 }) => {
   const state = questState.data as unknown as BadIdeasState;
-  const activeTeam = room.teams[state.activeTeamIndex];
+  const pitchOrder = getPitchOrder(state, room);
+  const orderedTeams = pitchOrder
+    .map((id) => room.teams.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t));
+  const activeTeam = getActiveTeam(state, room);
   const activeProduct = activeTeam ? state.productsByTeam[activeTeam.id] : null;
   const activeTwist = activeTeam ? state.twistsByTeam[activeTeam.id] : null;
   const pitchSec = Number(lineupItem.config.timeLimits?.pitch ?? 60);
   const voteSec = Number(lineupItem.config.timeLimits?.voting ?? 45);
   const voteCount = Object.keys(state.votes).length;
 
+  const applyAtomic = (
+    dataUpdater: (prev: Record<string, unknown>) => Record<string, unknown>,
+    phase: string,
+    timerDurationSec: number | null
+  ) => {
+    if (updateQuestState) {
+      updateQuestState({ dataUpdater, phase, timerDurationSec });
+    } else {
+      updateQuestData(dataUpdater);
+      setQuestPhase(phase, timerDurationSec);
+    }
+  };
+
   const startPitchPhase = (idx = 0) => {
+    applyAtomic(
+      (prev) => {
+        const s = prev as unknown as BadIdeasState;
+        return {
+          ...s,
+          pitchOrder: getPitchOrder(s, room),
+          activeTeamIndex: Math.max(0, Math.min(idx, Math.max(0, orderedTeams.length - 1))),
+          twistRevealed: false,
+        };
+      },
+      'pitch',
+      pitchSec
+    );
+    sound.tap();
+  };
+
+  const reshufflePitchOrder = () => {
     updateQuestData((prev) => ({
       ...prev,
-      activeTeamIndex: idx,
+      pitchOrder: shuffleArray(room.teams.map((t) => t.id)),
+      activeTeamIndex: 0,
       twistRevealed: false,
     }));
-    setQuestPhase('pitch', pitchSec);
     sound.tap();
   };
 
@@ -70,24 +128,47 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
     sound.twist();
   };
 
+  const openVotingNow = () => {
+    applyAtomic(
+      (prev) => {
+        const s = prev as unknown as BadIdeasState;
+        const currTeam = getActiveTeam(s, room);
+        const pitched = currTeam
+          ? Array.from(new Set([...s.pitchedTeamIds, currTeam.id]))
+          : s.pitchedTeamIds;
+        return {
+          ...s,
+          pitchedTeamIds: pitched,
+          twistRevealed: false,
+        };
+      },
+      'voting',
+      voteSec
+    );
+    sound.tap();
+  };
+
   const nextTeamPitch = () => {
-    const currTeam = room.teams[state.activeTeamIndex];
+    const order = getPitchOrder(state, room);
+    const currTeam = getActiveTeam(state, room);
     const nextIdx = state.activeTeamIndex + 1;
-    updateQuestData((prev) => {
-      const s = prev as unknown as BadIdeasState;
-      const pitched = currTeam ? Array.from(new Set([...s.pitchedTeamIds, currTeam.id])) : s.pitchedTeamIds;
-      return {
-        ...s,
-        pitchedTeamIds: pitched,
-        activeTeamIndex: Math.min(nextIdx, room.teams.length - 1),
-        twistRevealed: false,
-      };
-    });
-    if (nextIdx >= room.teams.length) {
-      setQuestPhase('voting', voteSec);
-    } else {
-      setQuestPhase('pitch', pitchSec);
-    }
+    const goToVoting = nextIdx >= order.length;
+
+    applyAtomic(
+      (prev) => {
+        const s = prev as unknown as BadIdeasState;
+        const pitched = currTeam ? Array.from(new Set([...s.pitchedTeamIds, currTeam.id])) : s.pitchedTeamIds;
+        return {
+          ...s,
+          pitchOrder: getPitchOrder(s, room),
+          pitchedTeamIds: pitched,
+          activeTeamIndex: Math.min(nextIdx, Math.max(0, order.length - 1)),
+          twistRevealed: false,
+        };
+      },
+      goToVoting ? 'voting' : 'pitch',
+      goToVoting ? voteSec : pitchSec
+    );
     sound.tap();
   };
 
@@ -125,14 +206,23 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
 
         <div className="flex flex-wrap gap-2">
           {questState.phase === 'prep' && (
-            <button
-              type="button"
-              onClick={() => startPitchPhase(0)}
-              className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-sm"
-            >
-              <Megaphone className="w-4 h-4" />
-              Start Live Pitches
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={reshufflePitchOrder}
+                className="sq-btn bg-white px-3.5 py-2 text-xs"
+              >
+                Shuffle Queue
+              </button>
+              <button
+                type="button"
+                onClick={() => startPitchPhase(0)}
+                className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-sm"
+              >
+                <Megaphone className="w-4 h-4" />
+                Start Live Pitches
+              </button>
+            </>
           )}
           {questState.phase === 'pitch' && (
             <>
@@ -150,8 +240,18 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
                 onClick={nextTeamPitch}
                 className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-sm"
               >
-                {state.activeTeamIndex + 1 < room.teams.length ? 'Next Team Pitch' : 'Open Anonymous Voting'}
+                {state.activeTeamIndex + 1 < orderedTeams.length ? 'Next Team Pitch' : 'Open Anonymous Voting'}
               </button>
+              {state.activeTeamIndex + 1 < orderedTeams.length && (
+                <button
+                  type="button"
+                  onClick={openVotingNow}
+                  className="sq-btn bg-white px-3.5 py-2 text-xs"
+                >
+                  <Vote className="w-3.5 h-3.5" />
+                  Open Voting Now
+                </button>
+              )}
             </>
           )}
           {questState.phase === 'voting' && (
@@ -168,7 +268,13 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  updateQuestData((prev) => ({ ...prev, votesRevealed: true }));
+                  if (updateQuestState) {
+                    updateQuestState({
+                      dataUpdater: (prev) => ({ ...prev, votesRevealed: true }),
+                    });
+                  } else {
+                    updateQuestData((prev) => ({ ...prev, votesRevealed: true }));
+                  }
                   completeQuest(computeBadIdeasResults(state, room));
                 }}
                 className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-sm"
@@ -181,36 +287,63 @@ const BadIdeasHostView: React.FC<QuestContextProps> = ({
         </div>
       </div>
 
-      {/* Active pitch cue card */}
+      {/* Active pitch cue card (Plot Twist is visible ONLY here + active team's phones) */}
       {questState.phase === 'pitch' && activeTeam && activeProduct && (
         <div className="sq-card p-5 space-y-3">
           <div className="text-xs font-bold text-[#7655B5] uppercase tracking-wider">
-            On Stage ({state.activeTeamIndex + 1}/{room.teams.length}) · {activeTeam.name}
+            On Stage ({state.activeTeamIndex + 1}/{orderedTeams.length}) · {activeTeam.name}
           </div>
           <h4 className="font-display font-extrabold text-2xl">{activeProduct.name}</h4>
           <p className="text-sm text-[#282339]/75">{activeProduct.tagline}</p>
-          <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#F8DCD6]/60 text-sm">
-            <span className="font-bold">Queued Plot Twist: </span>
-            {activeTwist?.text}
-          </div>
+          {state.twistRevealed ? (
+            <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#EAAE71] text-sm font-display font-extrabold flex items-center gap-2">
+              <Zap className="w-4 h-4 shrink-0" />
+              Plot Twist Dropped!
+            </div>
+          ) : (
+            <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#F8DCD6]/60 text-sm font-bold">
+              Plot twist ready — hidden until dropped.
+            </div>
+          )}
+          <details className="text-xs text-[#282339]/75">
+            <summary className="cursor-pointer font-bold hover:text-[#7655B5]">
+              Host eyes only: view queued twist
+            </summary>
+            <p className="mt-1.5 p-2.5 rounded-lg border border-[#282339]/25 bg-white font-medium text-[#282339]">
+              {activeTwist?.text}
+            </p>
+          </details>
         </div>
       )}
 
-      {/* Team lineup overview */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {room.teams.map((t, idx) => {
-          const prod = state.productsByTeam[t.id];
-          const done = state.pitchedTeamIds.includes(t.id);
-          return (
-            <div key={t.id} className={`sq-card-sm p-4 space-y-1 ${idx === state.activeTeamIndex && questState.phase === 'pitch' ? 'bg-[#FAF0B8]' : ''}`}>
-              <div className="flex items-center justify-between">
-                <span className="font-display font-bold">{t.name}</span>
-                <span className="text-xs font-bold text-[#282339]/60">{done ? 'Pitched' : idx === state.activeTeamIndex && questState.phase === 'pitch' ? 'Live' : 'Queued'}</span>
+      {/* Randomized Presentation Queue */}
+      <div className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#282339]/65 px-1">
+          Randomized Presentation Queue
+        </p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {orderedTeams.map((t, idx) => {
+            const prod = state.productsByTeam[t.id];
+            const done = state.pitchedTeamIds.includes(t.id);
+            return (
+              <div
+                key={t.id}
+                className={`sq-card-sm p-4 space-y-1 ${idx === state.activeTeamIndex && questState.phase === 'pitch' ? 'bg-[#FAF0B8]' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold truncate">
+                    <span className="font-mono text-xs text-[#7655B5] mr-1.5">#{idx + 1}</span>
+                    {t.name}
+                  </span>
+                  <span className="text-xs font-bold text-[#282339]/60 shrink-0">
+                    {done ? 'Pitched' : idx === state.activeTeamIndex && questState.phase === 'pitch' ? 'Live' : 'Queued'}
+                  </span>
+                </div>
+                <p className="text-sm text-[#282339]/80 font-medium">{prod?.name}</p>
               </div>
-              <p className="text-sm text-[#282339]/80 font-medium">{prod?.name}</p>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -225,13 +358,17 @@ const BadIdeasPlayerView: React.FC<QuestContextProps> = ({
   const state = questState.data as unknown as BadIdeasState;
   const [votedLocal, setVotedLocal] = useState(false);
 
+  useEffect(() => {
+    setVotedLocal(false);
+  }, [currentPlayer?.id]);
+
   if (!currentPlayer?.teamId) {
     return <p className="text-center p-6 text-sm">Waiting for team assignment…</p>;
   }
 
   const myProduct = state.productsByTeam[currentPlayer.teamId];
   const myVote = state.votes[currentPlayer.id];
-  const activeTeam = room.teams[state.activeTeamIndex];
+  const activeTeam = getActiveTeam(state, room);
 
   if (questState.phase === 'prep') {
     return (
@@ -265,8 +402,9 @@ const BadIdeasPlayerView: React.FC<QuestContextProps> = ({
           {isMyTeam ? 'Keep pitching smoothly even when the Plot Twist drops!' : 'Voting opens after every team pitches.'}
         </p>
         {isMyTeam && state.twistRevealed && (
-          <div className="p-4 rounded-xl border-2 border-[#282339] bg-[#EAAE71] font-display font-extrabold text-lg sq-animate-pop">
-            TWIST: {state.twistsByTeam[currentPlayer.teamId]?.text}
+          <div className="p-4 rounded-xl border-2 border-[#282339] bg-[#EAAE71] font-display font-extrabold text-lg sq-animate-pop flex items-center justify-center gap-2">
+            <Zap className="w-5 h-5 shrink-0" />
+            Plot Twist Dropped!
           </div>
         )}
       </div>
@@ -337,9 +475,8 @@ const BadIdeasPlayerView: React.FC<QuestContextProps> = ({
 
 const BadIdeasDisplayView: React.FC<QuestContextProps> = ({ room, questState }) => {
   const state = questState.data as unknown as BadIdeasState;
-  const activeTeam = room.teams[state.activeTeamIndex];
+  const activeTeam = getActiveTeam(state, room);
   const activeProduct = activeTeam ? state.productsByTeam[activeTeam.id] : null;
-  const activeTwist = activeTeam ? state.twistsByTeam[activeTeam.id] : null;
   const voteCount = Object.keys(state.votes).length;
 
   if (questState.phase === 'prep') {
@@ -392,12 +529,10 @@ const BadIdeasDisplayView: React.FC<QuestContextProps> = ({ room, questState }) 
       </div>
 
       {state.twistRevealed && (
-        <div className="sq-card p-7 bg-[#EAAE71] sq-animate-pop space-y-2">
-          <p className="font-display font-extrabold text-lg uppercase tracking-wider flex items-center justify-center gap-2">
-            <Zap className="w-6 h-6" /> Plot Twist! Keep Pitching!
-          </p>
-          <p className="font-display font-extrabold text-3xl sm:text-5xl leading-tight">
-            {activeTwist?.text}
+        <div className="sq-card p-6 bg-[#EAAE71] sq-animate-pop flex items-center justify-center gap-3">
+          <Zap className="w-7 h-7 shrink-0" />
+          <p className="font-display font-extrabold text-3xl sm:text-4xl uppercase tracking-wide">
+            Plot Twist Dropped!
           </p>
         </div>
       )}
@@ -419,9 +554,9 @@ export const badIdeasModule: QuestModule = {
   categories: ['Creativity', 'Communication', 'Entrepreneurship', 'Entertainment'],
   skillsUnlocked: 'Creativity is not always about starting with a good idea. It is about finding opportunities within difficult constraints.',
   estimatedDurationMin: 12,
-  minParticipants: 4,
+  minParticipants: 3,
   maxParticipants: 120,
-  teamSizeRequirement: 'At least 3 presenters per team recommended.',
+  teamSizeRequirement: 'Minimum 3 presenters per team; all members can pitch.',
   visualIdentity: {
     pastelBg: '#FAF0B8',
     accentColor: '#7655B5',
@@ -441,8 +576,9 @@ export const badIdeasModule: QuestModule = {
     { id: 'voting', label: 'Anonymous Voting' },
   ],
   createInitialState: (room) => {
-    const shuffledProducts = [...DEFAULT_BAD_IDEAS].sort(() => Math.random() - 0.5);
-    const shuffledTwists = [...DEFAULT_PITCH_TWISTS].sort(() => Math.random() - 0.5);
+    const shuffledProducts = shuffleArray(DEFAULT_BAD_IDEAS);
+    const shuffledTwists = shuffleArray(DEFAULT_PITCH_TWISTS);
+    const pitchOrder = shuffleArray(room.teams.map((t) => t.id));
     const productsByTeam: Record<string, BadIdeaProduct> = {};
     const twistsByTeam: Record<string, PitchPlotTwist> = {};
     room.teams.forEach((team, idx) => {
@@ -452,6 +588,7 @@ export const badIdeasModule: QuestModule = {
     return {
       productsByTeam,
       twistsByTeam,
+      pitchOrder,
       activeTeamIndex: 0,
       twistRevealed: false,
       pitchedTeamIds: [],

@@ -549,10 +549,32 @@ export function prepareQuestIntro(room: RoomState, instanceId: string): RoomStat
   });
 }
 
+export const MIN_TEAM_SIZE = 3;
+
+export function validateTeamsForQuest(
+  room: RoomState,
+  minPerTeam = MIN_TEAM_SIZE
+): { ok: boolean; underfilledTeams: Array<{ team: Team; count: number }> } {
+  if (room.teams.length === 0) {
+    return { ok: false, underfilledTeams: [] };
+  }
+  const underfilledTeams = room.teams
+    .map((team) => ({
+      team,
+      count: room.players.filter((p) => p.teamId === team.id).length,
+    }))
+    .filter((entry) => entry.count < minPerTeam);
+  return { ok: underfilledTeams.length === 0, underfilledTeams };
+}
+
 export function launchActiveQuest(room: RoomState, initialTimerSec?: number | null): RoomState {
   if (!room.activeQuestState || !room.activeQuestInstanceId) return room;
   const now = Date.now();
   const durationMs = initialTimerSec && initialTimerSec > 0 ? initialTimerSec * 1000 : 0;
+  const nextData =
+    room.activeQuestState.questId === 'the-last-bell'
+      ? { ...room.activeQuestState.data, startedAt: now, totalPausedMs: 0 }
+      : room.activeQuestState.data;
   return persistAndBroadcastRoom({
     ...room,
     stage: 'quest_active',
@@ -568,6 +590,7 @@ export function launchActiveQuest(room: RoomState, initialTimerSec?: number | nu
         pausedRemainingMs: null,
         durationMs,
       },
+      data: nextData,
     },
   });
 }
@@ -598,11 +621,74 @@ export function setActiveQuestPhase(room: RoomState, phase: string, timerDuratio
   });
 }
 
+export function updateActiveQuestState(
+  room: RoomState,
+  options: {
+    dataUpdater?: (prev: Record<string, unknown>) => Record<string, unknown>;
+    phase?: string;
+    timerDurationSec?: number | null;
+  }
+): RoomState {
+  if (!room.activeQuestState) return room;
+  const now = Date.now();
+  const nextData = options.dataUpdater
+    ? options.dataUpdater(room.activeQuestState.data)
+    : room.activeQuestState.data;
+  const nextPhase = options.phase ?? room.activeQuestState.phase;
+  let timer = room.activeQuestState.timer;
+  if (options.timerDurationSec !== undefined) {
+    if (options.timerDurationSec === null || options.timerDurationSec <= 0) {
+      timer = { endsAt: null, paused: false, pausedRemainingMs: null, durationMs: 0 };
+    } else {
+      timer = {
+        endsAt: now + options.timerDurationSec * 1000,
+        paused: false,
+        pausedRemainingMs: null,
+        durationMs: options.timerDurationSec * 1000,
+      };
+    }
+  }
+  return persistAndBroadcastRoom({
+    ...room,
+    activeQuestState: {
+      ...room.activeQuestState,
+      phase: nextPhase,
+      timer,
+      data: nextData,
+    },
+  });
+}
+
 export function toggleQuestPause(room: RoomState): RoomState {
   if (!room.activeQuestState) return room;
+  const now = Date.now();
   const timer = room.activeQuestState.timer;
+  const isLastBell = room.activeQuestState.questId === 'the-last-bell';
+
   if (timer.paused) {
     const rem = timer.pausedRemainingMs ?? 0;
+    let nextData = room.activeQuestState.data;
+    if (isLastBell) {
+      const pausedAt = Number((nextData as { _pausedAt?: number })._pausedAt ?? now);
+      const deltaMs = Math.max(0, now - pausedAt);
+      const prevTotalPaused = Number((nextData as { totalPausedMs?: number }).totalPausedMs ?? 0);
+      const rawProg = ((nextData as { teamProgress?: Record<string, Record<string, unknown>> }).teamProgress) ?? {};
+      const nextProg: Record<string, Record<string, unknown>> = {};
+      for (const [tid, tp] of Object.entries(rawProg)) {
+        const frozenCd = typeof tp.cooldownPausedRemainingMs === 'number' ? tp.cooldownPausedRemainingMs : null;
+        nextProg[tid] = {
+          ...tp,
+          cooldownUntil: frozenCd !== null && frozenCd > 0 ? now + frozenCd : null,
+          cooldownPausedRemainingMs: null,
+        };
+      }
+      nextData = {
+        ...nextData,
+        _pausedAt: undefined,
+        totalPausedMs: prevTotalPaused + deltaMs,
+        teamProgress: nextProg,
+      };
+    }
     return persistAndBroadcastRoom({
       ...room,
       activeQuestState: {
@@ -611,12 +697,32 @@ export function toggleQuestPause(room: RoomState): RoomState {
           ...timer,
           paused: false,
           pausedRemainingMs: null,
-          endsAt: rem > 0 ? Date.now() + rem : null,
+          endsAt: rem > 0 ? now + rem : null,
         },
+        data: nextData,
       },
     });
   } else {
-    const rem = timer.endsAt ? Math.max(0, timer.endsAt - Date.now()) : 0;
+    const rem = timer.endsAt ? Math.max(0, timer.endsAt - now) : 0;
+    let nextData = room.activeQuestState.data;
+    if (isLastBell) {
+      const rawProg = ((nextData as { teamProgress?: Record<string, Record<string, unknown>> }).teamProgress) ?? {};
+      const nextProg: Record<string, Record<string, unknown>> = {};
+      for (const [tid, tp] of Object.entries(rawProg)) {
+        const cdUntil = typeof tp.cooldownUntil === 'number' ? tp.cooldownUntil : null;
+        const cdRem = cdUntil && cdUntil > now ? cdUntil - now : null;
+        nextProg[tid] = {
+          ...tp,
+          cooldownPausedRemainingMs: cdRem,
+          cooldownUntil: null,
+        };
+      }
+      nextData = {
+        ...nextData,
+        _pausedAt: now,
+        teamProgress: nextProg,
+      };
+    }
     return persistAndBroadcastRoom({
       ...room,
       activeQuestState: {
@@ -627,6 +733,7 @@ export function toggleQuestPause(room: RoomState): RoomState {
           pausedRemainingMs: rem,
           endsAt: null,
         },
+        data: nextData,
       },
     });
   }

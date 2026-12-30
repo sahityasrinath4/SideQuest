@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#DCEAF9"/>
+
+    <rect x="0" y="300" width="400" height="100" fill="#E9C46A" stroke="#282339" stroke-width="5"/>
+    <!-- Hoop -->
+    <rect x="275" y="75" width="95" height="75" rx="8" fill="#FFFFFF" stroke="#282339" stroke-width="6"/>
+    <rect x="302" y="102" width="42" height="32" fill="none" stroke="#E63946" stroke-width="5"/>
+    <line x1="258" y1="138" x2="312" y2="138" stroke="#E63946" stroke-width="7"/>
+    <path d="M262,138 L272,182 M285,138 L285,184 M308,138 L298,182" stroke="#FFFFFF" stroke-width="4"/>
+    <line x1="362" y1="150" x2="362" y2="315" stroke="#282339" stroke-width="8"/>
+    <!-- Giraffe -->
+    <rect x="168" y="128" width="42" height="115" rx="14" fill="#FFD166" stroke="#282339" stroke-width="5"/>
+    <circle cx="182" cy="175" r="8" fill="#B07D56"/><circle cx="196" cy="205" r="10" fill="#B07D56"/>
+    <ellipse cx="188" cy="112" rx="34" ry="26" fill="#FFD166" stroke="#282339" stroke-width="6"/>
+    <line x1="172" y1="88" x2="168" y2="66" stroke="#282339" stroke-width="5"/><circle cx="168" cy="64" r="6" fill="#B07D56"/>
+    <line x1="204" y1="88" x2="208" y2="66" stroke="#282339" stroke-width="5"/><circle cx="208" cy="64" r="6" fill="#B07D56"/>
+    <rect x="158" y="96" width="60" height="12" rx="5" fill="#E63946" stroke="#282339" stroke-width="4"/>
+    <circle cx="176" cy="114" r="5" fill="#282339"/><circle cx="200" cy="114" r="5" fill="#282339"/>
+    <!-- Jersey -->
+    <rect x="150" y="232" width="78" height="82" rx="12" fill="#7655B5" stroke="#282339" stroke-width="6"/>
+    <!-- Ball -->
+    <circle cx="108" cy="234" r="34" fill="#4ECDC4" stroke="#282339" stroke-width="6"/>
+    <polygon points="108,215 113,229 128,229 116,238 120,252 108,243 96,252 100,238 88,229 103,229" fill="#FFFFFF" stroke="#282339" stroke-width="3"/>
+    
+</svg>

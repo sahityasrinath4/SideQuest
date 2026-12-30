@@ -32,9 +32,23 @@ import {
   type QuestCategory,
   type RoomState,
 } from '../engine/types';
-import { DEFAULT_SCENARIOS, validateScenario } from '../data/plotTwistContent';
-import type { FitChallenge } from '../data/fitContent';
 import {
+  validateEscapeRoomPack,
+  type LastBellDifficulty,
+  type LastBellDoorId,
+  type LastBellPuzzlePack,
+} from '../data/lastBellContent';
+import { getAllLastBellPacks } from '../quests/the-last-bell';
+import { DEFAULT_FIT_CHALLENGES, FIT_CATEGORIES, type FitChallenge } from '../data/fitContent';
+import { DEFAULT_CHAOS_TASKS } from '../data/chaosContent';
+import { DEFAULT_BAD_IDEAS, DEFAULT_PITCH_TWISTS } from '../data/badIdeasContent';
+import {
+  type PicturePerfectDifficulty,
+  type PicturePerfectSet,
+} from '../data/picturePerfectContent';
+import { getAllPicturePerfectSets } from '../quests/picture-perfect';
+import {
+  MIN_TEAM_SIZE,
   addManualXpAdjustment,
   addQuestToLineup,
   addTeam,
@@ -59,10 +73,14 @@ import {
   skipQuestInLineup,
   subscribeToRoom,
   toggleQuestPause,
+  updateActiveQuestState,
   updateLineupItem,
   updateScoringSettings,
   updateTeam,
+  validateTeamsForQuest,
+  isPracticeAdminSignedIn,
 } from '../services/gameStore';
+import { getSupabaseClient, isSupabaseConfigured, verifyHostAdmin } from '../services/supabaseClient';
 
 interface HostConsolePageProps {
   roomCode: string;
@@ -89,7 +107,60 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
   const [customFitCat, setCustomFitCat] = useState('Campus Life');
   const [customFitPrompt, setCustomFitPrompt] = useState('');
   const [customFitAnswer, setCustomFitAnswer] = useState('');
+  const [ppTitle, setPpTitle] = useState('');
+  const [ppTheme, setPpTheme] = useState('Custom Event');
+  const [ppDiff, setPpDiff] = useState<PicturePerfectDifficulty>('medium');
+  const [ppUrls, setPpUrls] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [ppLabels, setPpLabels] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [lbTitle, setLbTitle] = useState('');
+  const [lbDiff, setLbDiff] = useState<LastBellDifficulty>('medium');
+  const [lbStory, setLbStory] = useState('');
+  const [lbL1Code, setLbL1Code] = useState('1234');
+  const [lbL1Clues, setLbL1Clues] = useState('The first digit is 1.\nThe second digit is 2.\nThe third digit is 3.\nThe fourth digit is 4.');
+  const [lbL1Hint, setLbL1Hint] = useState('');
+  const [lbL2Prompts, setLbL2Prompts] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [lbL2Answers, setLbL2Answers] = useState<[string, string, string, string]>(['', '', '', '']);
+  const [lbL2Digits, setLbL2Digits] = useState<[string, string, string, string]>(['1', '2', '3', '4']);
+  const [lbL2Hint, setLbL2Hint] = useState('');
+  const [lbL3Evidence, setLbL3Evidence] = useState('verified|18:00|Security Log|Door A is sealed.\nverified|18:05|Maintenance|Door B is offline.\nverified|18:10|Campus Desk|Door C is open.');
+  const [lbL3Door, setLbL3Door] = useState<LastBellDoorId>('C');
+  const [lbL3Explain, setLbL3Explain] = useState('');
+  const [lbL3Hint, setLbL3Hint] = useState('');
+  const [lbErrors, setLbErrors] = useState<string[]>([]);
   const [previewQuestId, setPreviewQuestId] = useState<string | null>(null);
+  const [soloPreviewOpen, setSoloPreviewOpen] = useState(true);
+  const [previewPlayerId, setPreviewPlayerId] = useState<string>('');
+  const [bankQuestId, setBankQuestId] = useState<string>('find-your-fit');
+  const [bankFitCat, setBankFitCat] = useState<string>('All');
+  const [hostAuthStatus, setHostAuthStatus] = useState<'checking' | 'allowed' | 'denied'>(() =>
+    isSupabaseConfigured ? 'checking' : (isPracticeAdminSignedIn() ? 'allowed' : 'denied')
+  );
+
+  useEffect(() => {
+    let active = true;
+    const client = getSupabaseClient();
+    if (!client) {
+      setHostAuthStatus(isPracticeAdminSignedIn() ? 'allowed' : 'denied');
+      return;
+    }
+    (async () => {
+      try {
+        const { data } = await client.auth.getSession();
+        const user = data.session?.user;
+        if (!user) {
+          if (active) setHostAuthStatus('denied');
+          return;
+        }
+        const check = await verifyHostAdmin(client, user);
+        if (active) setHostAuthStatus(check.allowed ? 'allowed' : 'denied');
+      } catch {
+        if (active) setHostAuthStatus('denied');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [roomCode]);
 
   useEffect(() => {
     setRoom(loadRoom(roomCode));
@@ -103,6 +174,33 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
 
   const allQuests = useMemo(() => getAllQuests(), []);
   const filteredQuests = useMemo(() => getQuestsByCategory(catFilter), [catFilter]);
+
+  if (hostAuthStatus === 'checking') {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <SidequestLogo size="md" />
+        <p className="text-sm font-bold text-[#282339]/75">Verifying host access…</p>
+      </div>
+    );
+  }
+
+  if (hostAuthStatus === 'denied') {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <SidequestLogo size="md" />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border-2 border-[#282339] bg-[#F8DCD6] text-xs font-bold uppercase tracking-wider">
+          <Lock className="w-3.5 h-3.5" /> Authorised Host Only
+        </div>
+        <h1 className="text-3xl font-display font-extrabold">Host sign-in required</h1>
+        <p className="text-sm text-[#282339]/75 max-w-sm">
+          Only the authorised host can access the Host Console or Practice Demo rooms.
+        </p>
+        <button type="button" onClick={() => navigate('#/login')} className="sq-btn bg-[#7655B5] text-white px-5 py-2.5">
+          Go to Host Login
+        </button>
+      </div>
+    );
+  }
 
   if (!room) {
     return (
@@ -213,6 +311,183 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
     showToast('Added custom Find Your Fit challenge.');
   };
 
+  const handlePicturePerfectFileUpload = (index: 0 | 1 | 2 | 3, file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const size = 480;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.8);
+        setPpUrls((prev) => {
+          const next = [...prev] as [string, string, string, string];
+          next[index] = compressed;
+          return next;
+        });
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddCustomPicturePerfectSet = () => {
+    if (!ppTitle.trim()) {
+      showToast('Add a set title first.');
+      return;
+    }
+    if (ppUrls.some((u) => !u.trim())) {
+      showToast('Provide all 4 look-alike images (upload or paste URL).');
+      return;
+    }
+    const id = `custom_pp_${Date.now().toString(36)}`;
+    const current = (room.customContent['picture-perfect'] as { sets?: PicturePerfectSet[] }) ?? {};
+    const list = Array.isArray(current.sets) ? current.sets : [];
+    const newSet: PicturePerfectSet = {
+      id,
+      title: ppTitle.trim(),
+      theme: ppTheme.trim() || 'Custom Event',
+      difficulty: ppDiff,
+      isCustom: true,
+      options: [
+        { id: `${id}-opt-1`, imageUrl: ppUrls[0].trim(), label: ppLabels[0].trim() || 'Variant 1' },
+        { id: `${id}-opt-2`, imageUrl: ppUrls[1].trim(), label: ppLabels[1].trim() || 'Variant 2' },
+        { id: `${id}-opt-3`, imageUrl: ppUrls[2].trim(), label: ppLabels[2].trim() || 'Variant 3' },
+        { id: `${id}-opt-4`, imageUrl: ppUrls[3].trim(), label: ppLabels[3].trim() || 'Variant 4' },
+      ],
+    };
+    setRoom(
+      persistAndBroadcastRoom({
+        ...room,
+        customContent: {
+          ...room.customContent,
+          'picture-perfect': { ...current, sets: [...list, newSet] },
+        },
+      })
+    );
+    setPpTitle('');
+    setPpUrls(['', '', '', '']);
+    setPpLabels(['', '', '', '']);
+    showToast(`Added Picture Perfect set "${newSet.title}".`);
+  };
+
+  const handleSaveCustomLastBellPack = () => {
+    const id = `custom_lb_${Date.now().toString(36)}`;
+    const clues = lbL1Clues
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((text, idx) => ({ id: `${id}-c-${idx + 1}`, text }));
+
+    const evidence = lbL3Evidence
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line, idx) => {
+        const parts = line.split('|').map((s) => s.trim());
+        const rawType = (parts[0] ?? 'verified').toLowerCase();
+        const sourceType = (
+          ['verified', 'outdated', 'unverified', 'opinion', 'irrelevant'].includes(rawType)
+            ? rawType
+            : 'verified'
+        ) as LastBellPuzzlePack['lock3']['evidence'][number]['sourceType'];
+        return {
+          id: `${id}-e-${idx + 1}`,
+          sourceType,
+          timestamp: parts[1] || 'Now',
+          source: parts[2] || sourceType,
+          text: parts.slice(3).join(' | ') || line,
+        };
+      });
+
+    const lock2Code = lbL2Digits.map((d) => d.trim()).join('');
+    const pack: LastBellPuzzlePack = {
+      id,
+      title: lbTitle.trim(),
+      theme: lbTitle.trim() || 'Custom Escape Room',
+      difficulty: lbDiff,
+      storyline: lbStory.trim(),
+      learningOutcomes: ['Collaboration', 'Delegation', 'Critical Thinking'],
+      isCustom: true,
+      lock1: {
+        title: 'The Missing Pieces',
+        prompt: 'Combine everyone’s private clues verbally to crack the 4-digit access code.',
+        clues,
+        code: lbL1Code.trim(),
+        hint: lbL1Hint.trim(),
+      },
+      lock2: {
+        title: 'Divide and Conquer',
+        prompt: 'Solve all four independent stations and enter the revealed digits in order (1 → 2 → 3 → 4).',
+        code: lock2Code,
+        hint: lbL2Hint.trim(),
+        challenges: [
+          { id: `${id}-p1`, type: 'logic', title: 'Logic Station', prompt: lbL2Prompts[0].trim(), answer: lbL2Answers[0].trim(), rewardDigit: lbL2Digits[0].trim() },
+          { id: `${id}-p2`, type: 'visual', title: 'Visual Station', prompt: lbL2Prompts[1].trim(), answer: lbL2Answers[1].trim(), rewardDigit: lbL2Digits[1].trim() },
+          { id: `${id}-p3`, type: 'word', title: 'Word Station', prompt: lbL2Prompts[2].trim(), answer: lbL2Answers[2].trim(), rewardDigit: lbL2Digits[2].trim() },
+          { id: `${id}-p4`, type: 'numerical', title: 'Number Station', prompt: lbL2Prompts[3].trim(), answer: lbL2Answers[3].trim(), rewardDigit: lbL2Digits[3].trim() },
+        ],
+      },
+      lock3: {
+        title: 'The Final Decision',
+        prompt: 'Weigh source reliability and timestamps to vote for the correct exit door.',
+        doors: [
+          { id: 'A', label: 'Door A', subtitle: 'Option A' },
+          { id: 'B', label: 'Door B', subtitle: 'Option B' },
+          { id: 'C', label: 'Door C', subtitle: 'Option C' },
+        ],
+        evidence,
+        correctDoor: lbL3Door,
+        explanation: lbL3Explain.trim(),
+        hint: lbL3Hint.trim(),
+      },
+    };
+
+    const errs = validateEscapeRoomPack(pack);
+    if (errs.length > 0) {
+      setLbErrors(errs);
+      return;
+    }
+
+    const current = (room.customContent['the-last-bell'] as { packs?: LastBellPuzzlePack[] }) ?? {};
+    const list = Array.isArray(current.packs) ? current.packs : [];
+    setRoom(
+      persistAndBroadcastRoom({
+        ...room,
+        customContent: {
+          ...room.customContent,
+          'the-last-bell': { ...current, packs: [...list, pack] },
+        },
+      })
+    );
+    setLbErrors([]);
+    setLbTitle('');
+    setLbStory('');
+    setLbL1Hint('');
+    setLbL2Prompts(['', '', '', '']);
+    setLbL2Answers(['', '', '', '']);
+    setLbL2Hint('');
+    setLbL3Explain('');
+    setLbL3Hint('');
+    showToast(`Saved escape room pack "${pack.title}".`);
+  };
+
   const updateActiveQuestData = (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => {
     setRoom((prevRoom) => {
       if (!prevRoom || !prevRoom.activeQuestState) return prevRoom;
@@ -223,6 +498,78 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
       });
     });
   };
+
+  const handleSetQuestPhase = (phase: string, timerSec?: number | null) => {
+    setRoom((prev) => (prev ? setActiveQuestPhase(prev, phase, timerSec) : prev));
+  };
+
+  const handleUpdateQuestState = (options: {
+    dataUpdater?: (prev: Record<string, unknown>) => Record<string, unknown>;
+    phase?: string;
+    timerDurationSec?: number | null;
+  }) => {
+    setRoom((prev) => (prev ? updateActiveQuestState(prev, options) : prev));
+  };
+
+  const handlePauseOrResumeTimer = () => {
+    setRoom((prev) => (prev ? toggleQuestPause(prev) : prev));
+  };
+
+  const handleCompleteQuest = (results: Parameters<typeof completeActiveQuest>[1]) => {
+    setRoom((prev) => (prev ? completeActiveQuest(prev, results) : prev));
+    sound.fanfare();
+  };
+
+  const getInitialTimerForQuest = (): number => {
+    if (!activeItem || !activeMod) return 90;
+    if (activeItem.questId === 'picture-perfect') return 0;
+    const limits = activeItem.config.timeLimits ?? {};
+    const firstPhaseId = activeMod.phases[0]?.id;
+    if (firstPhaseId && typeof limits[firstPhaseId] === 'number' && limits[firstPhaseId] > 0) {
+      return limits[firstPhaseId];
+    }
+    for (const key of ['quest', 'select', 'prep', 'step', 'allocation', 'pitch', 'challenge']) {
+      if (typeof limits[key] === 'number' && limits[key] > 0) return limits[key];
+    }
+    return 90;
+  };
+
+  const getRecommendedPlayerId = (): string | null => {
+    if (!room.activeQuestState) return room.players[0]?.id ?? null;
+    const qid = room.activeQuestState.questId;
+    const data = room.activeQuestState.data as Record<string, unknown>;
+    if (qid === 'picture-perfect') {
+      const idx = Number(data.activeTeamIndex ?? 0);
+      const team = room.teams[idx];
+      const commId = typeof data.currentCommunicatorId === 'string' ? data.currentCommunicatorId : null;
+      if (room.activeQuestState.phase === 'active' && team) {
+        const guesses = (data.currentGuesses as Record<string, string> | undefined) ?? {};
+        const pendingGuesser = room.players.find(
+          (p) => p.teamId === team.id && p.id !== commId && !guesses[p.id]
+        );
+        if (pendingGuesser) return pendingGuesser.id;
+      }
+      if (commId) return commId;
+      return team ? (room.players.find((p) => p.teamId === team.id)?.id ?? null) : null;
+    }
+    if (qid === 'bad-ideas-inc') {
+      const order = Array.isArray(data.pitchOrder) ? (data.pitchOrder as string[]) : room.teams.map((t) => t.id);
+      const activeTeamId = order[Number(data.activeTeamIndex ?? 0)] ?? order[0];
+      const teamPlayer = room.players.find((p) => p.teamId === activeTeamId);
+      if (teamPlayer) return teamPlayer.id;
+    }
+    if (qid === 'the-last-bell') {
+      const team = room.teams[0];
+      const member = team ? room.players.find((p) => p.teamId === team.id) : null;
+      if (member) return member.id;
+    }
+    return room.players[0]?.id ?? null;
+  };
+
+  const previewPlayer =
+    room.players.find((p) => p.id === previewPlayerId) ??
+    room.players[0] ??
+    null;
 
   return (
     <div className="min-h-screen bg-white text-[#282339] flex flex-col">
@@ -332,7 +679,7 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                     />
                     <button
                       type="button"
-                      onClick={() => setRoom(toggleQuestPause(room))}
+                      onClick={handlePauseOrResumeTimer}
                       className="sq-btn bg-[#FAF0B8] px-3 py-1.5 text-xs"
                     >
                       {room.activeQuestState.timer.paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
@@ -368,59 +715,181 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
             </div>
 
             {/* Quest Intro Controls */}
-            {room.stage === 'quest_intro' && activeMod && activeItem && (
-              <div className="sq-card p-6 space-y-4" style={{ backgroundColor: activeMod.visualIdentity.pastelBg }}>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-2 max-w-2xl">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#282339]/70">
-                      Previewing on Projector (Skill Unlocked hidden until end)
-                    </p>
-                    <h2 className="text-3xl font-display font-extrabold">{activeMod.name}</h2>
-                    <ul className="space-y-1 text-sm font-medium list-disc pl-5">
-                      {activeMod.instructions.map((ins) => (
-                        <li key={ins}>{ins}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="flex flex-col gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const firstTimer = Object.values(activeItem.config.timeLimits ?? {})[0] ?? 90;
-                        setRoom(launchActiveQuest(room, Number(firstTimer)));
-                        sound.success();
-                      }}
-                      className="sq-btn bg-[#7655B5] text-white px-6 py-3 text-base"
-                    >
-                      <Play className="w-5 h-5" /> Start Quest Live!
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab('lineup')}
-                      className="sq-btn bg-white px-4 py-2 text-xs"
-                    >
-                      Choose Different Quest
-                    </button>
+            {room.stage === 'quest_intro' && activeMod && activeItem && (() => {
+              const teamCheck = validateTeamsForQuest(room, MIN_TEAM_SIZE);
+              return (
+                <div className="sq-card p-6 space-y-4" style={{ backgroundColor: activeMod.visualIdentity.pastelBg }}>
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-2 max-w-2xl">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#282339]/70">
+                        Previewing on Projector (Skill Unlocked hidden until end)
+                      </p>
+                      <h2 className="text-3xl font-display font-extrabold">{activeMod.name}</h2>
+                      <ul className="space-y-1 text-sm font-medium list-disc pl-5">
+                        {activeMod.instructions.map((ins) => (
+                          <li key={ins}>{ins}</li>
+                        ))}
+                      </ul>
+                      {!teamCheck.ok && (
+                        <div className="mt-3 p-3 rounded-xl border-2 border-[#282339] bg-[#F8DCD6] text-xs font-bold space-y-1">
+                          <div>
+                            Minimum {MIN_TEAM_SIZE} players per team required before starting.
+                            {teamCheck.underfilledTeams.length > 0 && (
+                              <> Need more players in: {teamCheck.underfilledTeams.map((u) => `${u.team.name} (${u.count})`).join(', ')}.</>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={!teamCheck.ok}
+                        onClick={() => {
+                          setRoom((prev) => (prev ? launchActiveQuest(prev, getInitialTimerForQuest()) : prev));
+                          sound.success();
+                        }}
+                        className="sq-btn bg-[#7655B5] text-white px-6 py-3 text-base disabled:opacity-50"
+                      >
+                        <Play className="w-5 h-5" /> Start Quest Live!
+                      </button>
+                      {!teamCheck.ok && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('lobby')}
+                          className="sq-btn bg-[#FAF0B8] px-4 py-2 text-xs"
+                        >
+                          <Users className="w-4 h-4" /> Reorganize Teams
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setTab('lineup')}
+                        className="sq-btn bg-white px-4 py-2 text-xs"
+                      >
+                        Choose Different Quest
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Active Modular Quest Host Interface */}
             {room.stage === 'quest_active' && activeMod && activeItem && room.activeQuestState && (
-              <activeMod.HostView
-                room={room}
-                lineupItem={activeItem}
-                questState={room.activeQuestState}
-                updateQuestData={updateActiveQuestData}
-                setQuestPhase={(phase, timerSec) => setRoom(setActiveQuestPhase(room, phase, timerSec))}
-                pauseOrResumeTimer={() => setRoom(toggleQuestPause(room))}
-                completeQuest={(results) => {
-                  setRoom(completeActiveQuest(room, results));
-                  sound.fanfare();
-                }}
-                isHost
-              />
+              <div className="space-y-6">
+                <activeMod.HostView
+                  room={room}
+                  lineupItem={activeItem}
+                  questState={room.activeQuestState}
+                  updateQuestData={updateActiveQuestData}
+                  setQuestPhase={handleSetQuestPhase}
+                  updateQuestState={handleUpdateQuestState}
+                  pauseOrResumeTimer={handlePauseOrResumeTimer}
+                  completeQuest={handleCompleteQuest}
+                  isHost
+                />
+
+                {/* Practice Mode Inline Solo Player Simulator */}
+                {room.mode === 'practice' && (
+                  <div className="sq-card p-5 space-y-4 bg-[#F3F1F7]">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#7655B5]">
+                          Practice Mode · Play Solo
+                        </p>
+                        <h3 className="font-display font-extrabold text-lg">
+                          Player Phone Preview
+                        </h3>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {room.players.length > 0 && (
+                          <>
+                            <select
+                              value={previewPlayer?.id ?? ''}
+                              onChange={(e) => setPreviewPlayerId(e.target.value)}
+                              className="sq-input py-1.5 px-2.5 text-xs w-auto min-w-[190px] bg-white"
+                              aria-label="Choose player to play as"
+                            >
+                              {room.teams.map((team) => {
+                                const members = room.players.filter((p) => p.teamId === team.id);
+                                if (members.length === 0) return null;
+                                return (
+                                  <optgroup key={team.id} label={team.name}>
+                                    {members.map((m) => (
+                                      <option key={m.id} value={m.id}>
+                                        {m.name}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                );
+                              })}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rec = getRecommendedPlayerId();
+                                if (rec) setPreviewPlayerId(rec);
+                              }}
+                              className="sq-btn bg-[#D9ED9D] px-3 py-1.5 text-xs"
+                            >
+                              Active Turn Player
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSoloPreviewOpen((v) => !v)}
+                          className="sq-btn bg-white px-3 py-1.5 text-xs"
+                        >
+                          {soloPreviewOpen ? 'Hide Phone' : 'Show Phone'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {soloPreviewOpen && (
+                      room.players.length === 0 ? (
+                        <div className="sq-card-flat p-5 text-center space-y-3 bg-white">
+                          <p className="text-sm font-medium text-[#282339]/80">
+                            No players in this practice room yet. Add demo players so you can test every quest solo!
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRoom((prev) => (prev ? simulatePilotParticipants(prev, 10) : prev));
+                              showToast('Added 10 practice players.');
+                            }}
+                            className="sq-btn bg-[#7655B5] text-white px-4 py-2 text-xs"
+                          >
+                            <Users className="w-4 h-4" /> Add 10 Practice Players
+                          </button>
+                        </div>
+                      ) : previewPlayer ? (
+                        <div className="max-w-md mx-auto w-full bg-white rounded-3xl border-4 border-[#282339] p-4 shadow-[6px_6px_0px_#282339]">
+                          <div className="flex items-center justify-between text-xs font-bold mb-3 pb-2 border-b-2 border-[#282339]/10">
+                            <span className="truncate">Playing as: {previewPlayer.name}</span>
+                            <span className="text-[#7655B5] shrink-0">
+                              {room.teams.find((t) => t.id === previewPlayer.teamId)?.name ?? 'No Team'}
+                            </span>
+                          </div>
+                          <activeMod.PlayerView
+                            key={previewPlayer.id}
+                            room={room}
+                            lineupItem={activeItem}
+                            questState={room.activeQuestState}
+                            currentPlayer={previewPlayer}
+                            updateQuestData={updateActiveQuestData}
+                            setQuestPhase={handleSetQuestPhase}
+                            updateQuestState={handleUpdateQuestState}
+                            pauseOrResumeTimer={handlePauseOrResumeTimer}
+                            completeQuest={handleCompleteQuest}
+                          />
+                        </div>
+                      ) : null
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Quest Results Controls */}
@@ -894,23 +1363,95 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                               />
                             </label>
                           ))}
-                          {item.questId === 'the-plot-twist' && (
+                          {item.questId === 'the-last-bell' && (
+                            <>
+                              <label className="flex items-center gap-1.5">
+                                Puzzle Pack:
+                                <select
+                                  value={String(item.config.packId ?? 'pack-campus-after-hours')}
+                                  onChange={(e) =>
+                                    setRoom(
+                                      updateLineupItem(room, item.instanceId, {
+                                        config: { ...item.config, packId: e.target.value },
+                                      })
+                                    )
+                                  }
+                                  className="border-2 border-[#282339] rounded px-1.5 py-0.5 bg-white"
+                                >
+                                  {getAllLastBellPacks(room.customContent['the-last-bell']).map((pk) => (
+                                    <option key={pk.id} value={pk.id}>{pk.title}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                Hints:
+                                <select
+                                  value={item.config.hintsEnabled === false ? 'off' : 'on'}
+                                  onChange={(e) =>
+                                    setRoom(
+                                      updateLineupItem(room, item.instanceId, {
+                                        config: { ...item.config, hintsEnabled: e.target.value === 'on' },
+                                      })
+                                    )
+                                  }
+                                  className="border-2 border-[#282339] rounded px-1.5 py-0.5 bg-white"
+                                >
+                                  <option value="on">Enabled</option>
+                                  <option value="off">Disabled</option>
+                                </select>
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                Retry(s):
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={Number(item.config.retryCooldownSec ?? 15)}
+                                  onChange={(e) =>
+                                    setRoom(
+                                      updateLineupItem(room, item.instanceId, {
+                                        config: { ...item.config, retryCooldownSec: Math.max(0, Number(e.target.value)) },
+                                      })
+                                    )
+                                  }
+                                  className="w-14 border-2 border-[#282339] rounded px-1.5 py-0.5 bg-white font-mono"
+                                />
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                Door Penalty(s):
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={Number(item.config.wrongDoorPenaltySec ?? 30)}
+                                  onChange={(e) =>
+                                    setRoom(
+                                      updateLineupItem(room, item.instanceId, {
+                                        config: { ...item.config, wrongDoorPenaltySec: Math.max(0, Number(e.target.value)) },
+                                      })
+                                    )
+                                  }
+                                  className="w-14 border-2 border-[#282339] rounded px-1.5 py-0.5 bg-white font-mono"
+                                />
+                              </label>
+                            </>
+                          )}
+                          {item.questId === 'picture-perfect' && (
                             <label className="flex items-center gap-1.5">
-                              Scenario:
+                              Difficulty:
                               <select
-                                value={String(item.config.scenarioId ?? 'scn-college-fest')}
+                                value={String(item.config.difficulty ?? 'all')}
                                 onChange={(e) =>
                                   setRoom(
                                     updateLineupItem(room, item.instanceId, {
-                                      config: { ...item.config, scenarioId: e.target.value },
+                                      config: { ...item.config, difficulty: e.target.value },
                                     })
                                   )
                                 }
                                 className="border-2 border-[#282339] rounded px-1.5 py-0.5 bg-white"
                               >
-                                {DEFAULT_SCENARIOS.map((scn) => (
-                                  <option key={scn.id} value={scn.id}>{scn.title}</option>
-                                ))}
+                                <option value="all">All Levels</option>
+                                <option value="easy">Easy</option>
+                                <option value="medium">Medium</option>
+                                <option value="hard">Hard</option>
                               </select>
                             </label>
                           )}
@@ -1134,16 +1675,18 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
               </div>
 
               <div className="sq-card p-5 space-y-3">
-                <h3 className="font-display font-extrabold text-lg">Plot Twist Scenario Validation</h3>
-                <div className="space-y-2">
-                  {DEFAULT_SCENARIOS.map((scn) => {
-                    const errs = validateScenario(scn);
+                <h3 className="font-display font-extrabold text-lg">Escape Room Pack Validation</h3>
+                <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+                  {getAllLastBellPacks(room.customContent['the-last-bell']).map((pk) => {
+                    const errs = validateEscapeRoomPack(pk);
                     return (
-                      <div key={scn.id} className="p-3 rounded-xl border-2 border-[#282339] flex items-center justify-between gap-2 text-xs">
+                      <div key={pk.id} className="p-3 rounded-xl border-2 border-[#282339] flex items-center justify-between gap-2 text-xs">
                         <div>
-                          <div className="font-display font-bold text-sm">{scn.title}</div>
-                          <div className="text-[#282339]/70">
-                            {scn.choices.length} choices · {scn.events.length} events · Budget {scn.currencySymbol}{scn.initialBudget.toLocaleString()}
+                          <div className="font-display font-bold text-sm">
+                            {pk.title} {pk.isCustom ? '(Custom)' : ''}
+                          </div>
+                          <div className="text-[#282339]/70 capitalize">
+                            {pk.difficulty} · {pk.lock1.clues.length} clues · 4 puzzles · {pk.lock3.evidence.length} evidence cards
                           </div>
                         </div>
                         <span className={`font-bold px-2 py-1 rounded border border-[#282339] ${errs.length === 0 ? 'bg-[#D9ED9D]' : 'bg-[#F8DCD6]'}`}>
@@ -1154,6 +1697,443 @@ export const HostConsolePage: React.FC<HostConsolePageProps> = ({ roomCode, navi
                   })}
                 </div>
               </div>
+
+              <div className="sq-card p-5 space-y-3 md:col-span-2 bg-[#D9ED9D]/25">
+                <div>
+                  <h3 className="font-display font-extrabold text-lg">Escape Room Pack Editor (The Last Bell)</h3>
+                  <p className="text-xs text-[#282339]/70">
+                    Create custom storylines, clues, Lock 2 puzzles, reward digits, evidence cards, and hints. Every pack is validated before saving.
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={lbTitle}
+                    onChange={(e) => setLbTitle(e.target.value)}
+                    placeholder="Pack title (e.g. Midnight Auditorium)"
+                    className="sq-input text-sm sm:col-span-2"
+                  />
+                  <select
+                    value={lbDiff}
+                    onChange={(e) => setLbDiff(e.target.value as LastBellDifficulty)}
+                    className="sq-input text-sm"
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  value={lbStory}
+                  onChange={(e) => setLbStory(e.target.value)}
+                  placeholder="Storyline shown to teams…"
+                  className="sq-input text-xs"
+                />
+                <div className="grid lg:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 rounded-xl border-2 border-[#282339] bg-white space-y-2">
+                    <div className="font-display font-extrabold text-sm">Lock 1 · Clues & Code</div>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={lbL1Code}
+                      onChange={(e) => setLbL1Code(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="4-digit code"
+                      className="sq-input font-mono text-xs py-1.5"
+                    />
+                    <textarea
+                      rows={4}
+                      value={lbL1Clues}
+                      onChange={(e) => setLbL1Clues(e.target.value)}
+                      placeholder="One private clue per line (min 3)"
+                      className="sq-input text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={lbL1Hint}
+                      onChange={(e) => setLbL1Hint(e.target.value)}
+                      placeholder="Lock 1 hint"
+                      className="sq-input text-xs py-1.5"
+                    />
+                  </div>
+                  <div className="p-3 rounded-xl border-2 border-[#282339] bg-white space-y-2">
+                    <div className="font-display font-extrabold text-sm">
+                      Lock 2 · 4 Puzzles (Code: <span className="font-mono text-[#7655B5]">{lbL2Digits.join('')}</span>)
+                    </div>
+                    {([0, 1, 2, 3] as const).map((i) => (
+                      <div key={i} className="grid grid-cols-12 gap-1">
+                        <input
+                          type="text"
+                          value={lbL2Prompts[i]}
+                          onChange={(e) => setLbL2Prompts((p) => { const n = [...p] as [string,string,string,string]; n[i] = e.target.value; return n; })}
+                          placeholder={`P${i + 1} prompt`}
+                          className="col-span-6 border border-[#282339]/40 rounded px-1.5 py-1 text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          value={lbL2Answers[i]}
+                          onChange={(e) => setLbL2Answers((p) => { const n = [...p] as [string,string,string,string]; n[i] = e.target.value; return n; })}
+                          placeholder="Ans"
+                          className="col-span-4 border border-[#282339]/40 rounded px-1.5 py-1 text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          maxLength={1}
+                          value={lbL2Digits[i]}
+                          onChange={(e) => setLbL2Digits((p) => { const n = [...p] as [string,string,string,string]; n[i] = e.target.value.replace(/\D/g, '').slice(0, 1); return n; })}
+                          placeholder="#"
+                          className="col-span-2 border border-[#282339]/40 rounded px-1.5 py-1 text-[11px] font-mono text-center"
+                        />
+                      </div>
+                    ))}
+                    <input
+                      type="text"
+                      value={lbL2Hint}
+                      onChange={(e) => setLbL2Hint(e.target.value)}
+                      placeholder="Lock 2 hint"
+                      className="sq-input text-xs py-1.5"
+                    />
+                  </div>
+                  <div className="p-3 rounded-xl border-2 border-[#282339] bg-white space-y-2">
+                    <div className="font-display font-extrabold text-sm">Lock 3 · Doors & Evidence</div>
+                    <select
+                      value={lbL3Door}
+                      onChange={(e) => setLbL3Door(e.target.value as LastBellDoorId)}
+                      className="sq-input text-xs py-1.5"
+                    >
+                      <option value="A">Correct Exit: Door A</option>
+                      <option value="B">Correct Exit: Door B</option>
+                      <option value="C">Correct Exit: Door C</option>
+                    </select>
+                    <textarea
+                      rows={3}
+                      value={lbL3Evidence}
+                      onChange={(e) => setLbL3Evidence(e.target.value)}
+                      placeholder="type|time|source|text (one per line)"
+                      className="sq-input text-[11px] font-mono"
+                    />
+                    <input
+                      type="text"
+                      value={lbL3Explain}
+                      onChange={(e) => setLbL3Explain(e.target.value)}
+                      placeholder="Why this door is correct"
+                      className="sq-input text-xs py-1.5"
+                    />
+                    <input
+                      type="text"
+                      value={lbL3Hint}
+                      onChange={(e) => setLbL3Hint(e.target.value)}
+                      placeholder="Lock 3 hint"
+                      className="sq-input text-xs py-1.5"
+                    />
+                  </div>
+                </div>
+                {lbErrors.length > 0 && (
+                  <div className="p-2.5 rounded-lg border-2 border-[#282339] bg-[#F8DCD6] text-xs font-bold space-y-0.5">
+                    {lbErrors.map((err) => <div key={err}>• {err}</div>)}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSaveCustomLastBellPack}
+                  className="sq-btn bg-[#D9ED9D] px-4 py-2 text-sm"
+                >
+                  <Plus className="w-4 h-4" /> Validate & Save Puzzle Pack
+                </button>
+              </div>
+
+              <div className="sq-card p-5 space-y-3 md:col-span-2 bg-[#E6DBFA]/25">
+                <div>
+                  <h3 className="font-display font-extrabold text-lg">Upload Custom Picture Perfect Set (4 Images)</h3>
+                  <p className="text-xs text-[#282339]/70">
+                    Upload 4 look-alike images from your device (auto-compressed to 480×480 JPEG) or paste direct image URLs. Answers are tracked by stable image ID, never option letter.
+                  </p>
+                </div>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={ppTitle}
+                    onChange={(e) => setPpTitle(e.target.value)}
+                    placeholder="Set title (e.g. Campus Mascot)"
+                    className="sq-input text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={ppTheme}
+                    onChange={(e) => setPpTheme(e.target.value)}
+                    placeholder="Theme (e.g. Custom Event)"
+                    className="sq-input text-sm"
+                  />
+                  <select
+                    value={ppDiff}
+                    onChange={(e) => setPpDiff(e.target.value as PicturePerfectDifficulty)}
+                    className="sq-input text-sm"
+                  >
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {([0, 1, 2, 3] as const).map((idx) => (
+                    <div key={idx} className="p-2.5 rounded-xl border-2 border-[#282339] bg-white space-y-2 text-xs">
+                      <div className="flex items-center justify-between font-bold text-[#7655B5]">
+                        <span>Image {idx + 1}</span>
+                        {ppUrls[idx] && <Check className="w-3.5 h-3.5 text-[#282339]" />}
+                      </div>
+                      {ppUrls[idx] ? (
+                        <img
+                          src={ppUrls[idx]}
+                          alt={`Custom preview ${idx + 1}`}
+                          className="w-full aspect-square object-cover rounded-lg border border-[#282339]/25"
+                        />
+                      ) : (
+                        <div className="w-full aspect-square rounded-lg border-2 border-dashed border-[#282339]/25 flex items-center justify-center text-[11px] text-[#282339]/50">
+                          No image
+                        </div>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => handlePicturePerfectFileUpload(idx, e.target.files?.[0] ?? null)}
+                        className="w-full text-[11px]"
+                      />
+                      <input
+                        type="url"
+                        value={ppUrls[idx].startsWith('data:') ? '' : ppUrls[idx]}
+                        onChange={(e) =>
+                          setPpUrls((prev) => {
+                            const next = [...prev] as [string, string, string, string];
+                            next[idx] = e.target.value;
+                            return next;
+                          })
+                        }
+                        placeholder="…or paste image URL"
+                        className="w-full border border-[#282339]/40 rounded px-2 py-1 text-[11px]"
+                      />
+                      <input
+                        type="text"
+                        value={ppLabels[idx]}
+                        onChange={(e) =>
+                          setPpLabels((prev) => {
+                            const next = [...prev] as [string, string, string, string];
+                            next[idx] = e.target.value;
+                            return next;
+                          })
+                        }
+                        placeholder="Host note (hidden from guessers)"
+                        className="w-full border border-[#282339]/40 rounded px-2 py-1 text-[11px]"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddCustomPicturePerfectSet}
+                  className="sq-btn bg-[#E6DBFA] px-4 py-2 text-sm"
+                >
+                  <Plus className="w-4 h-4" /> Save Custom Image Set
+                </button>
+              </div>
+            </div>
+
+            {/* Question & Prompt Bank Browser (All 5 Quests) */}
+            <div className="sq-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display font-extrabold text-xl">Question & Content Bank</h3>
+                  <p className="text-xs text-[#282339]/70">
+                    Inspect the full built-in question, prompt, product, twist, and scenario sets for every quest.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {allQuests.map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setBankQuestId(q.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-display font-bold border-2 cursor-pointer ${
+                        bankQuestId === q.id
+                          ? 'bg-[#7655B5] text-white border-[#282339]'
+                          : 'bg-white text-[#282339] border-[#282339]/30 hover:border-[#282339]'
+                      }`}
+                    >
+                      {q.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {bankQuestId === 'find-your-fit' && (() => {
+                const customList = Array.isArray((room.customContent['find-your-fit'] as { challenges?: FitChallenge[] })?.challenges)
+                  ? ((room.customContent['find-your-fit'] as { challenges: FitChallenge[] }).challenges)
+                  : [];
+                const combined = [...DEFAULT_FIT_CHALLENGES, ...customList];
+                const cats = Array.from(new Set([...FIT_CATEGORIES, ...customList.map((c) => c.category)]));
+                const shown = bankFitCat === 'All' ? combined : combined.filter((c) => c.category === bankFitCat);
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {['All', ...cats].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setBankFitCat(c)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold border cursor-pointer ${
+                            bankFitCat === c ? 'bg-[#F8DCD6] border-[#282339]' : 'bg-white border-[#282339]/25'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs font-mono text-[#282339]/65">{shown.length} challenges shown</p>
+                    <div className="grid md:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                      {shown.map((ch) => (
+                        <div key={ch.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-white space-y-1 text-xs">
+                          <div className="flex items-center justify-between gap-2 font-bold text-[#7655B5]">
+                            <span>{ch.category}</span>
+                            <span className="uppercase font-mono text-[10px]">{ch.type}</span>
+                          </div>
+                          <p className="font-medium text-[#282339]">{ch.prompt}</p>
+                          {ch.options && (
+                            <p className="text-[#282339]/65">Options: {ch.options.join(' · ')}</p>
+                          )}
+                          <p className="font-mono text-[11px] text-[#282339]/80">Answer: {ch.correctAnswer}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {bankQuestId === 'colour-chaos' && (
+                <div className="space-y-2">
+                  <p className="text-xs font-mono text-[#282339]/65">{DEFAULT_CHAOS_TASKS.length} coordination tasks</p>
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                    {DEFAULT_CHAOS_TASKS.map((t, i) => (
+                      <div key={t.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-[#DCEAF9]/35 space-y-1 text-xs">
+                        <div className="flex items-center justify-between font-bold text-[#7655B5]">
+                          <span>#{i + 1} {t.title}</span>
+                          <span className="uppercase font-mono text-[10px]">{t.type}</span>
+                        </div>
+                        <p className="text-[#282339]/85">{t.instruction}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {bankQuestId === 'bad-ideas-inc' && (
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#282339]/65">
+                      Absurd Products ({DEFAULT_BAD_IDEAS.length})
+                    </p>
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                      {DEFAULT_BAD_IDEAS.map((prod) => (
+                        <div key={prod.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-[#FAF0B8]/40 text-xs">
+                          <div className="font-display font-bold text-sm">{prod.name}</div>
+                          <p className="text-[#282339]/75">{prod.tagline}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#282339]/65">
+                      Plot Twists — Host & Team Only ({DEFAULT_PITCH_TWISTS.length})
+                    </p>
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                      {DEFAULT_PITCH_TWISTS.map((tw) => (
+                        <div key={tw.id} className="p-3 rounded-xl border-2 border-[#282339]/20 bg-[#F8DCD6]/45 text-xs font-medium">
+                          {tw.text}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {bankQuestId === 'picture-perfect' && (() => {
+                const sets = getAllPicturePerfectSets(room.customContent['picture-perfect']);
+                return (
+                  <div className="space-y-3">
+                    <p className="text-xs font-mono text-[#282339]/65">
+                      {sets.length} visual challenge sets ({sets.length * 4} distinct images)
+                    </p>
+                    <div className="grid md:grid-cols-2 gap-3 max-h-[480px] overflow-y-auto pr-1">
+                      {sets.map((set, i) => (
+                        <div key={set.id} className="p-3 rounded-xl border-2 border-[#282339]/25 bg-[#E6DBFA]/30 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="font-display font-extrabold text-sm text-[#282339]">
+                                #{i + 1} {set.title}
+                              </div>
+                              <div className="text-[11px] text-[#282339]/70">{set.theme}</div>
+                            </div>
+                            <span className="font-mono text-[10px] font-bold uppercase px-2 py-0.5 rounded border border-[#282339]/40 bg-white">
+                              {set.isCustom ? 'custom' : set.difficulty}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {set.options.map((opt, oi) => (
+                              <div key={opt.id} className="space-y-1">
+                                <img
+                                  src={opt.imageUrl}
+                                  alt={opt.label}
+                                  loading="lazy"
+                                  className="w-full aspect-square object-cover rounded-lg border border-[#282339]/30 bg-white"
+                                />
+                                <div className="text-[10px] leading-tight text-[#282339]/75 line-clamp-2" title={opt.label}>
+                                  <span className="font-mono font-bold text-[#7655B5]">{String.fromCharCode(65 + oi)}:</span> {opt.label}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {bankQuestId === 'the-last-bell' && (
+                <div className="space-y-4 max-h-[460px] overflow-y-auto pr-1">
+                  {getAllLastBellPacks(room.customContent['the-last-bell']).map((pk) => (
+                    <div key={pk.id} className="p-4 rounded-xl border-2 border-[#282339]/25 bg-[#D9ED9D]/25 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-display font-extrabold text-base">{pk.title}</h4>
+                          <p className="text-[#282339]/75">{pk.storyline}</p>
+                        </div>
+                        <span className="font-mono text-[10px] font-bold uppercase px-2 py-0.5 rounded border border-[#282339]/40 bg-white">
+                          {pk.isCustom ? 'custom' : pk.difficulty}
+                        </span>
+                      </div>
+                      <div className="grid md:grid-cols-3 gap-2.5">
+                        <div className="p-2.5 rounded-lg bg-white border border-[#282339]/20 space-y-1">
+                          <div className="font-bold text-[#7655B5]">Lock 1 · Code {pk.lock1.code}</div>
+                          <p className="text-[11px]">{pk.lock1.clues.length} private clues</p>
+                          <p className="text-[11px] text-[#282339]/70">Hint: {pk.lock1.hint}</p>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-[#282339]/20 space-y-1">
+                          <div className="font-bold text-[#7655B5]">Lock 2 · Code {pk.lock2.code}</div>
+                          <ul className="space-y-0.5 text-[11px]">
+                            {pk.lock2.challenges.map((ch) => (
+                              <li key={ch.id}>• {ch.title} ({ch.answer} → <strong>{ch.rewardDigit}</strong>)</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-[#282339]/20 space-y-1">
+                          <div className="font-bold text-[#7655B5]">Lock 3 · Door {pk.lock3.correctDoor}</div>
+                          <p className="text-[11px]">{pk.lock3.evidence.length} evidence cards</p>
+                          <p className="text-[11px] text-[#282339]/70">{pk.lock3.explanation}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

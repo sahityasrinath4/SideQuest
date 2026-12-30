@@ -6,9 +6,21 @@ import type { QuestContextProps, QuestModule } from '../../engine/types';
 import { ProgressBar, formatElapsed } from '../../components/SharedUI';
 import { sound } from '../../engine/sound';
 
+interface GridCellFill {
+  playerId: string;
+  roleIndex: number;
+  bg: string;
+  symbol: string;
+  letter: string;
+  label: string;
+}
+
+const GRID_SIZE = 4; // 4x4 empty grid (16 cells)
+
 interface TeamChaosProgress {
   taskIndex: number;
   taps: Array<{ playerId: string; roleIndex: number; at: number }>;
+  grid?: Record<string, GridCellFill>;
   taskStartedAt: number;
   finishedAt: number | null;
   resets: number;
@@ -81,6 +93,7 @@ const ChaosHostView: React.FC<QuestContextProps> = ({
             ...curr,
             taskIndex: nextIdx,
             taps: [],
+            grid: {},
             taskStartedAt: now,
             finishedAt: isDone ? now : null,
             lastError: null,
@@ -211,7 +224,9 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
   const prog = state.teamProgress[teamId];
   const task = prog && prog.taskIndex < state.tasks.length ? state.tasks[prog.taskIndex] : null;
 
-  const handleTap = () => {
+  const grid = prog?.grid ?? {};
+
+  const handleCellTap = (cellKey: string) => {
     if (!task || prog?.finishedAt) return;
     const now = Date.now();
     sound.tap();
@@ -223,101 +238,49 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
       const curTask = s.tasks[curr.taskIndex];
       if (!curTask) return prev;
 
-      const safeSize = Math.max(1, teamMembers.length);
-      const targetSeq = resolveSequence(curTask, safeSize);
-      const nextTaps = [...curr.taps, { playerId: currentPlayer.id, roleIndex: roleIdx, at: now }];
-
-      // Validate by task type
-      if (curTask.type === 'except_one') {
-        const forbidden = targetSeq[0];
-        if (roleIdx === forbidden) {
-          sound.error();
-          setFlashErr(true);
-          window.setTimeout(() => setFlashErr(false), 600);
-          return {
-            ...s,
-            teamProgress: {
-              ...s.teamProgress,
-              [teamId]: { ...curr, taps: [], resets: curr.resets + 1, lastError: 'The forbidden token tapped!' },
-            },
-          };
-        }
-        const uniqueRequired = teamMembers.filter((m) => (s.playerRoleMap[m.id] ?? 0) !== forbidden).length;
-        const distinctHit = new Set(nextTaps.map((t) => t.playerId)).size;
-        if (distinctHit >= Math.max(1, uniqueRequired)) {
-          sound.success();
-          const ni = curr.taskIndex + 1;
-          return {
-            ...s,
-            teamProgress: {
-              ...s.teamProgress,
-              [teamId]: {
-                taskIndex: ni,
-                taps: [],
-                taskStartedAt: now,
-                finishedAt: ni >= s.tasks.length ? now : null,
-                resets: curr.resets,
-                lastError: null,
-              },
-            },
-          };
-        }
-        return { ...s, teamProgress: { ...s.teamProgress, [teamId]: { ...curr, taps: nextTaps, lastError: null } } };
-      }
-
-      if (curTask.type === 'simultaneous') {
-        const required = Array.from(new Set(targetSeq));
-        const windowLimit = curTask.windowMs ?? s.windowMs;
-        if (!required.includes(roleIdx)) {
-          sound.error();
-          setFlashErr(true);
-          window.setTimeout(() => setFlashErr(false), 600);
-          return {
-            ...s,
-            teamProgress: {
-              ...s.teamProgress,
-              [teamId]: { ...curr, taps: [], resets: curr.resets + 1, lastError: 'Wrong teammate tapped!' },
-            },
-          };
-        }
-        const freshTaps = nextTaps.filter((t) => now - t.at <= windowLimit);
-        const hitSet = new Set(freshTaps.map((t) => t.roleIndex));
-        if (required.every((r) => hitSet.has(r))) {
-          sound.success();
-          const ni = curr.taskIndex + 1;
-          return {
-            ...s,
-            teamProgress: {
-              ...s.teamProgress,
-              [teamId]: {
-                taskIndex: ni,
-                taps: [],
-                taskStartedAt: now,
-                finishedAt: ni >= s.tasks.length ? now : null,
-                resets: curr.resets,
-                lastError: null,
-              },
-            },
-          };
-        }
-        return { ...s, teamProgress: { ...s.teamProgress, [teamId]: { ...curr, taps: freshTaps, lastError: null } } };
-      }
-
-      // sequence / reverse / memory / pattern
-      const expected = targetSeq[nextTaps.length - 1];
-      if (roleIdx !== expected) {
-        sound.error();
-        setFlashErr(true);
-        window.setTimeout(() => setFlashErr(false), 600);
+      const nextGrid: Record<string, GridCellFill> = { ...(curr.grid ?? {}) };
+      // Each player can ONLY fill their own colour (or toggle off their own cell)
+      const existing = nextGrid[cellKey];
+      if (existing && existing.playerId === currentPlayer.id) {
+        delete nextGrid[cellKey];
         return {
           ...s,
           teamProgress: {
             ...s.teamProgress,
-            [teamId]: { ...curr, taps: [], resets: curr.resets + 1, lastError: 'Wrong order — task reset!' },
+            [teamId]: { ...curr, grid: nextGrid, lastError: null },
           },
         };
       }
-      if (nextTaps.length >= targetSeq.length) {
+
+      nextGrid[cellKey] = {
+        playerId: currentPlayer.id,
+        roleIndex: roleIdx,
+        bg: token.bg,
+        symbol: token.symbol,
+        letter: token.letter,
+        label: token.label,
+      };
+
+      const safeSize = Math.max(1, teamMembers.length);
+      const targetSeq = resolveSequence(curTask, safeSize);
+      const nextTaps = [...curr.taps, { playerId: currentPlayer.id, roleIndex: roleIdx, at: now }];
+
+      // Keep cell filled immediately wherever the player taps!
+      const saveGrid = (lastError: string | null, bumpReset = false, resetTaps = false) => ({
+        ...s,
+        teamProgress: {
+          ...s.teamProgress,
+          [teamId]: {
+            ...curr,
+            grid: nextGrid,
+            taps: resetTaps ? [] : nextTaps,
+            resets: bumpReset ? curr.resets + 1 : curr.resets,
+            lastError,
+          },
+        },
+      });
+
+      const advanceTask = () => {
         sound.success();
         const ni = curr.taskIndex + 1;
         return {
@@ -327,6 +290,7 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
             [teamId]: {
               taskIndex: ni,
               taps: [],
+              grid: {},
               taskStartedAt: now,
               finishedAt: ni >= s.tasks.length ? now : null,
               resets: curr.resets,
@@ -334,9 +298,73 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
             },
           },
         };
+      };
+
+      if (curTask.type === 'except_one') {
+        const forbidden = targetSeq[0];
+        if (roleIdx === forbidden) {
+          sound.error();
+          setFlashErr(true);
+          window.setTimeout(() => setFlashErr(false), 450);
+          return saveGrid('Forbidden colour tapped for this task!', true, true);
+        }
+        const uniqueRequired = teamMembers.filter((m) => (s.playerRoleMap[m.id] ?? 0) !== forbidden).length;
+        const distinctHit = new Set(nextTaps.map((t) => t.playerId)).size;
+        if (distinctHit >= Math.max(1, uniqueRequired)) return advanceTask();
+        return saveGrid(null);
       }
-      return { ...s, teamProgress: { ...s.teamProgress, [teamId]: { ...curr, taps: nextTaps, lastError: null } } };
+
+      if (curTask.type === 'simultaneous') {
+        const required = Array.from(new Set(targetSeq));
+        const windowLimit = curTask.windowMs ?? s.windowMs;
+        if (!required.includes(roleIdx)) {
+          return saveGrid(null);
+        }
+        const freshTaps = nextTaps.filter((t) => now - t.at <= windowLimit);
+        const hitSet = new Set(freshTaps.map((t) => t.roleIndex));
+        if (required.every((r) => hitSet.has(r))) return advanceTask();
+        return {
+          ...s,
+          teamProgress: {
+            ...s.teamProgress,
+            [teamId]: { ...curr, grid: nextGrid, taps: freshTaps, lastError: null },
+          },
+        };
+      }
+
+      // sequence / reverse / memory / pattern
+      const expected = targetSeq[nextTaps.length - 1];
+      if (roleIdx !== expected) {
+        sound.error();
+        setFlashErr(true);
+        window.setTimeout(() => setFlashErr(false), 450);
+        return saveGrid('Colour filled! Follow the task order to advance.', true, true);
+      }
+      if (nextTaps.length >= targetSeq.length) {
+        return advanceTask();
+      }
+      return saveGrid(null);
     });
+  };
+
+  const clearMyCells = () => {
+    updateQuestData((prev) => {
+      const s = prev as unknown as ChaosState;
+      const curr = s.teamProgress[teamId];
+      if (!curr) return prev;
+      const nextGrid: Record<string, GridCellFill> = {};
+      for (const [k, v] of Object.entries(curr.grid ?? {})) {
+        if (v.playerId !== currentPlayer.id) nextGrid[k] = v;
+      }
+      return {
+        ...s,
+        teamProgress: {
+          ...s.teamProgress,
+          [teamId]: { ...curr, grid: nextGrid },
+        },
+      };
+    });
+    sound.tap();
   };
 
   if (prog?.finishedAt) {
@@ -359,32 +387,99 @@ const ChaosPlayerView: React.FC<QuestContextProps> = ({
         <span>{task?.title}</span>
       </div>
 
+      {/* Player's Assigned Colour Bar */}
+      <div
+        className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border-2 border-[#282339]"
+        style={{ backgroundColor: token.bg }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xl leading-none font-bold">{token.symbol}</span>
+          <span className="font-display font-extrabold text-sm truncate">
+            Your Colour: {token.label} · {token.letter}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={clearMyCells}
+          className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border-2 border-[#282339] shrink-0 cursor-pointer hover:bg-[#FAF0B8]"
+        >
+          Clear Mine
+        </button>
+      </div>
+
       {prog?.lastError && (
         <div className="p-2.5 rounded-xl border-2 border-[#282339] bg-[#F8DCD6] text-xs font-bold text-center flex items-center justify-center gap-1.5 sq-animate-shake">
           <RotateCcw className="w-3.5 h-3.5" /> {prog.lastError}
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handleTap}
-        className={`w-full aspect-square max-h-[340px] rounded-3xl border-4 border-[#282339] shadow-[6px_6px_0px_#282339] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[2px_2px_0px_#282339] transition-transform flex flex-col items-center justify-center gap-3 select-none ${
+      {/* Empty Interactive Team Colour Grid */}
+      <div
+        className={`grid grid-cols-4 gap-2 p-2.5 rounded-2xl border-3 border-[#282339] bg-white shadow-[5px_5px_0px_#282339] ${
           flashErr ? 'sq-animate-shake' : ''
         }`}
-        style={{ backgroundColor: token.bg }}
       >
-        <span className="text-7xl leading-none font-bold">{token.symbol}</span>
-        <span className="font-display font-extrabold text-4xl tracking-tight">
-          {token.label} · {token.letter}
-        </span>
-        <span className="font-display font-bold text-sm uppercase tracking-widest opacity-75">
-          Tap When Called!
-        </span>
-      </button>
+        {Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, idx) => {
+          const row = Math.floor(idx / GRID_SIZE);
+          const col = idx % GRID_SIZE;
+          const key = `${row}-${col}`;
+          const cell = grid[key];
+          const isMine = cell?.playerId === currentPlayer.id;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => handleCellTap(key)}
+              aria-label={cell ? `${cell.label} cell ${row + 1},${col + 1}` : `Empty cell ${row + 1},${col + 1}`}
+              className={`aspect-square rounded-xl border-2 border-[#282339] flex flex-col items-center justify-center transition-transform active:scale-95 cursor-pointer select-none ${
+                cell
+                  ? isMine
+                    ? 'shadow-[inset_0_0_0_2px_#282339]'
+                    : ''
+                  : 'bg-[#FAF9FC] hover:bg-[#F3F1F7]'
+              }`}
+              style={cell ? { backgroundColor: cell.bg } : undefined}
+            >
+              {cell ? (
+                <>
+                  <span className="text-xl leading-none font-bold">{cell.symbol}</span>
+                  <span className="font-mono text-[10px] font-extrabold leading-tight">{cell.letter}</span>
+                </>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
 
       <p className="text-center text-xs font-medium text-[#282339]/70">
-        Look up at the big screen for your team’s active instruction.
+        Tap any cell on the grid to fill it with your colour ({token.label}).
       </p>
+
+      {room.mode === 'practice' && task ? (
+        <div className="p-3 rounded-xl border-2 border-[#282339] bg-[#DCEAF9] space-y-2 text-xs">
+          <div className="font-bold text-[#282339]">Practice Cue: {task.instruction}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {resolveSequence(task, Math.max(1, teamMembers.length)).map((ri, i) => {
+              const tok = CHAOS_TOKENS[ri % CHAOS_TOKENS.length];
+              return (
+                <span
+                  key={`${ri}-${i}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#282339] font-bold ${
+                    task.type === 'except_one' ? 'line-through opacity-80' : ''
+                  }`}
+                  style={{ backgroundColor: tok.bg }}
+                >
+                  {tok.symbol} {tok.label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <p className="text-center text-xs font-medium text-[#282339]/70">
+          Look up at the big screen for your team’s active instruction.
+        </p>
+      )}
     </div>
   );
 };
@@ -497,9 +592,9 @@ export const colourChaosModule: QuestModule = {
   categories: ['Teamwork', 'Communication', 'Entertainment'],
   skillsUnlocked: 'Having capable individuals is not enough. Great teams need timing, coordination and communication.',
   estimatedDurationMin: 6,
-  minParticipants: 4,
+  minParticipants: 3,
   maxParticipants: 120,
-  teamSizeRequirement: 'Automatically maps roles across unequal team sizes.',
+  teamSizeRequirement: 'Minimum 3 players per team; tasks automatically map to actual team size.',
   visualIdentity: {
     pastelBg: '#DCEAF9',
     accentColor: '#7655B5',

@@ -9,21 +9,21 @@ SIDEQUEST is a modular, real-time multiplayer college game show web application 
 1. **Find Your Fit** (Peach) — 15 categories × 10 challenges, unique team category locking, shared atomic Skip Card, creative host approval queue, percentage-based scoring.
 2. **Colour Chaos** (Powder Blue) — 30 challenge templates, accessible colour + symbol tokens, sequence/reverse/simultaneous/except-one/memory/pattern tasks, forgiving task-only resets.
 3. **Bad Ideas Inc.** (Butter Yellow) — 30 absurd product prompts, 30 live pitch plot twists, 60s stage timer, normalized anonymous voting (no self-team voting).
-4. **Lost in Transmission** (Lavender) — 30 prompts with scoring elements, strict step privacy, touch-friendly HTML5 Drawing Canvas, dramatic step-by-step Reveal.
-5. **The Plot Twist** (Lime Green) — 3 complete deterministic scenarios (College Cultural Festival, Startup Product Launch, College Trip Planning), rotating representative, budget constraints, 4-metric explainable scoring.
+4. **Picture Perfect** (Lavender) — 20 sets of 4 look-alike images (80 distinct static assets), rotating Communicator, independently shuffled A–D Guesser views validated by image ID, single 16:9 reveal display, accuracy % scoring with fastest-time tie-breaker.
+5. **The Last Bell** (Lime Green) — 3-lock team escape room finale (The Missing Pieces, Divide and Conquer, The Final Decision) with 5 verified puzzle packs, dynamic clue distribution for teams of 3+, atomic shared Hint Card & cooldowns, majority door voting, single-screen 16:9 display, and custom pack editor.
 
 See [`ADDING_NEW_GAMES.md`](./ADDING_NEW_GAMES.md) to add new quest modules without modifying core room logic.
 
 ## Three Synchronised Interfaces
 
-- **Host Console (`#/host/:CODE`)**: Room & team builder, drag-and-drop Custom Event Lineup, reusable Event Templates, Quest Library & custom content manager, live moderation, auditable XP ledger, CSV export.
+- **Host Console (`#/host/:CODE`)**: Room & team builder (enforces minimum 3 players per team before starting), drag-and-drop Custom Event Lineup, reusable Event Templates, Quest Library & custom content manager, live moderation, auditable XP ledger, CSV export.
 - **Common Display (`#/display/:CODE`)**: Projector-ready full-screen UI with offline QR code, countdowns, live progress, Skill Unlocked reveals, animated leaderboard, and Quest Masters confetti finale.
 - **Player Interface (`#/play/:CODE`)**: Mobile-first, no-account joining with session reconnection and phase-scoped privacy.
 
 ## Free Browser-Only Deployment (GitHub Pages + Supabase)
 
 1. Create a **separate free Supabase project** at supabase.com (do not modify any UNHINGED project).
-2. Open **SQL Editor** in Supabase and run [`supabase/setup.sql`](./supabase/setup.sql).
+2. Open **SQL Editor** in Supabase and run [`supabase/setup.sql`](./supabase/setup.sql). For existing deployments upgrading to **Picture Perfect** and **The Last Bell**, run only the incremental [`supabase/migrations/004_picture_perfect.sql`](./supabase/migrations/004_picture_perfect.sql) and [`supabase/migrations/005_the_last_bell.sql`](./supabase/migrations/005_the_last_bell.sql) (preserves all historical data).
 3. Enable **Anonymous Sign-Ins** under **Authentication → Providers**.
 4. Create an admin user under **Authentication → Users** and copy the User UID.
 5. Authorize the admin in SQL Editor:

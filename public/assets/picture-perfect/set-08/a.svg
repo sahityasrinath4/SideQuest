@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+<rect width="400" height="400" fill="#FFF3D6"/>
+
+    <!-- Awning -->
+    <rect x="30" y="25" width="340" height="45" rx="10" fill="#FFFFFF" stroke="#282339" stroke-width="5"/>
+    <path d="M30,25 L98,25 L98,70 L30,70 Z M166,25 L234,25 L234,70 L166,70 Z M302,25 L370,25 L370,70 L302,70 Z" fill="#E63946" stroke="#282339" stroke-width="5"/>
+    <!-- Robot -->
+    <line x1="200" y1="115" x2="200" y2="75" stroke="#282339" stroke-width="6"/><circle cx="200" cy="68" r="12" fill="#E63946" stroke="#282339" stroke-width="5"/>
+    <rect x="130" y="115" width="140" height="105" rx="22" fill="#A8DADC" stroke="#282339" stroke-width="6"/>
+    <rect x="148" y="135" width="104" height="45" rx="10" fill="#282339"/>
+    <circle cx="176" cy="157" r="11" fill="#7AE582"/>
+    <circle cx="224" cy="157" r="11" fill="#7AE582"/>
+    <rect x="172" y="192" width="56" height="12" rx="6" fill="#FFFFFF" stroke="#282339" stroke-width="4"/>
+    <rect x="120" y="228" width="160" height="90" rx="18" fill="#A8DADC" stroke="#282339" stroke-width="6"/>
+    <!-- Bow tie -->
+    <polygon points="175,232 200,245 175,258" fill="#FF6B6B" stroke="#282339" stroke-width="4"/>
+    <polygon points="225,232 200,245 225,258" fill="#FF6B6B" stroke="#282339" stroke-width="4"/>
+    <circle cx="200" cy="245" r="7" fill="#FFE047" stroke="#282339" stroke-width="3"/>
+    <!-- Ice cream cone -->
+    <polygon points="274,230 326,230 300,310" fill="#E9B872" stroke="#282339" stroke-width="5"/>
+    <circle cx="300" cy="212" r="30" fill="#FF85A1" stroke="#282339" stroke-width="5"/>
+    <circle cx="300" cy="184" r="24" fill="#FFFDF5" stroke="#282339" stroke-width="5"/>
+    <circle cx="300" cy="158" r="12" fill="#E63946" stroke="#282339" stroke-width="4"/><path d="M300,146 Q308,132 320,130" fill="none" stroke="#282339" stroke-width="4"/>
+    <!-- Counter -->
+    <rect x="20" y="295" width="360" height="85" rx="10" fill="#F4D5A6" stroke="#282339" stroke-width="6"/>
+    <rect x="48" y="318" width="90" height="40" rx="6" fill="#FFFFFF" stroke="#282339" stroke-width="4"/>
+    
+</svg>
